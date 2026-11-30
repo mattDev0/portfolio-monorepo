@@ -40,8 +40,9 @@ RUN trunk build --release --locked --offline
 
 # Stage 2: Serve with Nginx (Unprivileged)
 FROM nginxinc/nginx-unprivileged:alpine
+ARG OS_PATCH_DATE=default
 USER 0
-RUN apk upgrade --no-cache && rm /etc/nginx/conf.d/default.conf
+RUN : "${OS_PATCH_DATE}" && apk upgrade --no-cache && rm /etc/nginx/conf.d/default.conf
 USER 101
 COPY --from=builder /workspace/frontend-leptos/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /workspace/frontend-leptos/dist /usr/share/nginx/html
