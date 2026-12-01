@@ -7,8 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Cacheable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseCreator;
@@ -17,6 +16,9 @@ import org.springframework.web.client.RestTemplate;
 import java.io.InterruptedIOException;
 import java.lang.reflect.Method;
 import java.net.SocketTimeoutException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,14 +28,13 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
-import org.springframework.context.annotation.Import;
 
 @SpringBootTest
-@Import(NoOpTaskSchedulerConfig.class)
 @TestPropertySource(properties = {
     "github.token=test-token",
     "github.activity.deadline-ms=1000",
-    "spring.cache.type=none"
+    "github.activity.cache-ttl-ms=600000",
+    "github.activity.retry-cooldown-ms=30000"
 })
 class GitHubServiceTest {
 
@@ -47,6 +48,8 @@ class GitHubServiceTest {
 
     @BeforeEach
     void setUp() {
+        gitHubService.setClock(Clock.systemUTC());
+        gitHubService.clearCache();
         mockServer = MockRestServiceServer.bindTo(restTemplate).ignoreExpectOrder(true).build();
     }
 
@@ -284,19 +287,248 @@ class GitHubServiceTest {
     }
 
     @Test
-    void getRecentActivity_ShouldHaveCacheableAnnotationWithUnlessCondition() throws NoSuchMethodException {
-        Method getActivityMethod = GitHubService.class.getMethod("getRecentActivity");
-        Cacheable cacheable = getActivityMethod.getAnnotation(Cacheable.class);
+    void gitHubService_ShouldNotUseBackgroundScheduledRefresh() {
+        for (Method method : GitHubService.class.getDeclaredMethods()) {
+            assertThat(method.getAnnotation(Scheduled.class))
+                    .as("Method %s must not run @Scheduled on CPU-throttled Cloud Run", method.getName())
+                    .isNull();
+        }
+    }
 
-        assertThat(cacheable).isNotNull();
-        assertThat(cacheable.value()).containsExactly("githubActivity");
-        assertThat(cacheable.unless()).isEqualTo("#result == null or #result.isEmpty()");
+    @Test
+    void getRecentActivity_ShouldCacheCompleteResultForTtlAndRefreshAfterExpiry() {
+        Instant t0 = Instant.parse("2026-12-01T00:00:00Z");
+        gitHubService.setClock(Clock.fixed(t0, ZoneOffset.UTC));
 
-        Method refreshCacheMethod = GitHubService.class.getMethod("refreshGitHubCache");
-        CachePut cachePut = refreshCacheMethod.getAnnotation(CachePut.class);
-        assertThat(cachePut).isNotNull();
-        assertThat(cachePut.value()).containsExactly("githubActivity");
-        assertThat(cachePut.unless()).isEqualTo(cacheable.unless());
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [ { "name": "portfolio-monorepo", "fork": false } ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "1111111abcdef00",
+                          "commit": {
+                            "message": "fix: first commit",
+                            "committer": { "date": "2026-11-30T20:00:00Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> first = gitHubService.getRecentActivity();
+        assertThat(first).extracting(GitHubCommitActivity::message).containsExactly("fix: first commit");
+        mockServer.verify();
+
+        // Within 10-minute TTL: served from cache with zero GitHub calls
+        mockServer.reset();
+        gitHubService.setClock(Clock.fixed(t0.plusSeconds(300), ZoneOffset.UTC));
+        List<GitHubCommitActivity> cached = gitHubService.getRecentActivity();
+        assertThat(cached).extracting(GitHubCommitActivity::message).containsExactly("fix: first commit");
+        mockServer.verify();
+
+        // After 10-minute TTL: refreshes from GitHub on request
+        gitHubService.setClock(Clock.fixed(t0.plusSeconds(600), ZoneOffset.UTC));
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [ { "name": "portfolio-monorepo", "fork": false } ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "2222222abcdef00",
+                          "commit": {
+                            "message": "fix: newer commit",
+                            "committer": { "date": "2026-12-01T00:05:00Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> refreshed = gitHubService.getRecentActivity();
+        assertThat(refreshed).extracting(GitHubCommitActivity::message).containsExactly("fix: newer commit");
+        mockServer.verify();
+    }
+
+    @Test
+    void getRecentActivity_ShouldPreserveCachedResultWhenRefreshIsPartialAndRetryAfterCooldown() {
+        Instant t0 = Instant.parse("2026-12-01T00:00:00Z");
+        gitHubService.setClock(Clock.fixed(t0, ZoneOffset.UTC));
+
+        // 1. Cold start populates a complete cache across two repos
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [
+                        { "name": "portfolio-monorepo", "fork": false },
+                        { "name": "crispshot", "fork": false }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "aaaaaaa1111111",
+                          "commit": {
+                            "message": "fix: latest portfolio commit",
+                            "committer": { "date": "2026-11-30T20:32:00Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("crispshot")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "3b9525f1111111",
+                          "commit": {
+                            "message": "Switch UI to Material 3 Expressive (1.1.0)",
+                            "committer": { "date": "2026-11-25T08:05:56Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> initial = gitHubService.getRecentActivity();
+        assertThat(initial).extracting(GitHubCommitActivity::repo)
+                .containsExactly("portfolio-monorepo", "crispshot");
+        mockServer.verify();
+
+        // 2. After TTL expires, refresh times out on portfolio-monorepo while only crispshot finishes
+        mockServer.reset();
+        Instant tExpired = t0.plusSeconds(601);
+        gitHubService.setClock(Clock.fixed(tExpired, ZoneOffset.UTC));
+
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [
+                        { "name": "portfolio-monorepo", "fork": false },
+                        { "name": "crispshot", "fork": false }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(delayedSuccess("[]", 3000));
+        mockServer.expect(requestTo(commitsUrl("crispshot")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "3b9525f1111111",
+                          "commit": {
+                            "message": "Switch UI to Material 3 Expressive (1.1.0)",
+                            "committer": { "date": "2026-11-25T08:05:56Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> afterPartial = gitHubService.getRecentActivity();
+        assertThat(afterPartial).extracting(GitHubCommitActivity::repo)
+                .containsExactly("portfolio-monorepo", "crispshot");
+
+        // 3. During 30s retry cooldown: serves preserved cache without hitting GitHub
+        mockServer.reset();
+        gitHubService.setClock(Clock.fixed(tExpired.plusSeconds(10), ZoneOffset.UTC));
+        List<GitHubCommitActivity> duringCooldown = gitHubService.getRecentActivity();
+        assertThat(duringCooldown).extracting(GitHubCommitActivity::repo)
+                .containsExactly("portfolio-monorepo", "crispshot");
+        mockServer.verify();
+
+        // 4. After 30s cooldown: healthy refresh replaces cache with newer commits
+        gitHubService.setClock(Clock.fixed(tExpired.plusSeconds(31), ZoneOffset.UTC));
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [ { "name": "portfolio-monorepo", "fork": false } ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "bbbbbbb2222222",
+                          "commit": {
+                            "message": "fix: recovered commit",
+                            "committer": { "date": "2026-12-01T00:11:00Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> recovered = gitHubService.getRecentActivity();
+        assertThat(recovered).extracting(GitHubCommitActivity::message)
+                .containsExactly("fix: recovered commit");
+        mockServer.verify();
+    }
+
+    @Test
+    void getRecentActivity_ShouldNotCacheIncompleteColdStartResult() {
+        Instant t0 = Instant.parse("2026-12-01T00:00:00Z");
+        gitHubService.setClock(Clock.fixed(t0, ZoneOffset.UTC));
+
+        // First cold-start call: one repo fails, one succeeds -> returns partial result without caching
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [
+                        { "name": "portfolio-monorepo", "fork": false },
+                        { "name": "crispshot", "fork": false }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withServerError());
+        mockServer.expect(requestTo(commitsUrl("crispshot")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "3b9525f1111111",
+                          "commit": {
+                            "message": "old crispshot commit",
+                            "committer": { "date": "2026-11-25T08:05:56Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> partial = gitHubService.getRecentActivity();
+        assertThat(partial).extracting(GitHubCommitActivity::repo).containsExactly("crispshot");
+        mockServer.verify();
+
+        // Next call immediately retries and caches once both repos succeed
+        mockServer.reset();
+        mockServer.expect(requestTo(REPOS_URL))
+                  .andRespond(withSuccess("""
+                      [
+                        { "name": "portfolio-monorepo", "fork": false },
+                        { "name": "crispshot", "fork": false }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("portfolio-monorepo")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "aaaaaaa1111111",
+                          "commit": {
+                            "message": "fix: latest portfolio commit",
+                            "committer": { "date": "2026-11-30T20:32:00Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+        mockServer.expect(requestTo(commitsUrl("crispshot")))
+                  .andRespond(withSuccess("""
+                      [
+                        {
+                          "sha": "3b9525f1111111",
+                          "commit": {
+                            "message": "old crispshot commit",
+                            "committer": { "date": "2026-11-25T08:05:56Z" }
+                          }
+                        }
+                      ]
+                      """, MediaType.APPLICATION_JSON));
+
+        List<GitHubCommitActivity> complete = gitHubService.getRecentActivity();
+        assertThat(complete).extracting(GitHubCommitActivity::repo)
+                .containsExactly("portfolio-monorepo", "crispshot");
+        mockServer.verify();
     }
 
     @Test

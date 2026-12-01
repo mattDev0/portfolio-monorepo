@@ -2,11 +2,8 @@ package com.matt.portfolio;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.cache.annotation.CachePut;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -19,6 +16,7 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -48,12 +46,28 @@ public class GitHubService implements DisposableBean {
     @Value("${github.activity.deadline-ms:5000}")
     private long activityDeadlineMs;
 
+    @Value("${github.activity.cache-ttl-ms:600000}")
+    private long cacheTtlMs;
+
+    @Value("${github.activity.retry-cooldown-ms:30000}")
+    private long retryCooldownMs;
+
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
     private final ExecutorService repoFetchPool = Executors.newFixedThreadPool(
         4,
         Thread.ofPlatform().daemon().name("github-fetch-", 0).factory()
     );
+    private final Object refreshLock = new Object();
+    private volatile CachedActivity cache;
+    private volatile Instant nextRetryAt = Instant.EPOCH;
+    private volatile Clock clock = Clock.systemUTC();
+
+    private record CachedActivity(List<GitHubCommitActivity> commits, Instant fetchedAt) {}
+
+    private record RepoFetchResult(List<GitHubCommitActivity> commits, boolean succeeded) {}
+
+    private record FetchResult(List<GitHubCommitActivity> commits, boolean complete) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record RepoSummary(String name, boolean fork) {}
@@ -178,22 +192,73 @@ public class GitHubService implements DisposableBean {
         return item.author() != null && item.author().login() != null && item.author().login().endsWith("[bot]");
     }
 
-    @Cacheable(value = "githubActivity", unless = "#result == null or #result.isEmpty()")
-    public List<GitHubCommitActivity> getRecentActivity() {
-        return fetchRecentActivity();
+    void setClock(Clock clock) {
+        this.clock = clock;
     }
 
-    private List<GitHubCommitActivity> commitsForRepo(RepoSummary repo) {
+    void clearCache() {
+        synchronized (refreshLock) {
+            cache = null;
+            nextRetryAt = Instant.EPOCH;
+        }
+    }
+
+    private boolean isFresh(CachedActivity entry, Instant now) {
+        return entry != null && cacheTtlMs > 0 && now.isBefore(entry.fetchedAt().plusMillis(cacheTtlMs));
+    }
+
+    private boolean isInRetryCooldown(CachedActivity entry, Instant now) {
+        return entry != null && now.isBefore(nextRetryAt);
+    }
+
+    public List<GitHubCommitActivity> getRecentActivity() {
+        Instant now = clock.instant();
+        CachedActivity current = cache;
+        if (isFresh(current, now) || isInRetryCooldown(current, now)) {
+            return current.commits();
+        }
+
+        synchronized (refreshLock) {
+            now = clock.instant();
+            current = cache;
+            if (isFresh(current, now) || isInRetryCooldown(current, now)) {
+                return current.commits();
+            }
+
+            FetchResult result = fetchRecentActivity();
+            Instant completedAt = clock.instant();
+
+            if (result.complete() && !result.commits().isEmpty()) {
+                List<GitHubCommitActivity> fresh = List.copyOf(result.commits());
+                cache = new CachedActivity(fresh, completedAt);
+                nextRetryAt = Instant.EPOCH;
+                return fresh;
+            }
+
+            if (current != null) {
+                nextRetryAt = completedAt.plusMillis(retryCooldownMs);
+                logger.warn(
+                    "Keeping cached GitHub activity after incomplete refresh (complete={}, commits={}); next retry in {} ms",
+                    result.complete(), result.commits().size(), retryCooldownMs
+                );
+                return current.commits();
+            }
+
+            return result.commits();
+        }
+    }
+
+    private RepoFetchResult commitsForRepo(RepoSummary repo) {
         try {
             String commitsUrl = "https://api.github.com/repos/mattDev0/" + repo.name() + "/commits?per_page=" + COMMITS_PER_REPO;
             String commitsJson = fetchUrl(commitsUrl);
             if (commitsJson == null) {
-                return List.of();
+                return new RepoFetchResult(List.of(), false);
             }
 
             CommitResponse[] commits = objectMapper.readValue(commitsJson, CommitResponse[].class);
             if (commits == null) {
-                return List.of();
+                return new RepoFetchResult(List.of(), false);
             }
 
             List<GitHubCommitActivity> repoCommits = new ArrayList<>();
@@ -219,29 +284,29 @@ public class GitHubService implements DisposableBean {
                     hash
                 ));
             }
-            return repoCommits;
+            return new RepoFetchResult(repoCommits, true);
         } catch (Exception e) {
             logger.warn("Failed to parse commits for repo {}: {}", repo.name(), e.getMessage());
-            return List.of();
+            return new RepoFetchResult(List.of(), false);
         }
     }
 
-    private List<GitHubCommitActivity> fetchRecentActivity() {
+    private FetchResult fetchRecentActivity() {
         List<GitHubCommitActivity> recentCommits = new ArrayList<>();
         long startNanos = System.nanoTime();
 
         try {
             String rawReposJson = fetchUrl(REPOS_URL);
             if (rawReposJson == null) {
-                return List.of();
+                return new FetchResult(List.of(), false);
             }
 
             RepoSummary[] repos = objectMapper.readValue(rawReposJson, RepoSummary[].class);
             if (repos == null) {
-                return List.of();
+                return new FetchResult(List.of(), false);
             }
 
-            List<CompletableFuture<List<GitHubCommitActivity>>> futures = new ArrayList<>();
+            List<CompletableFuture<RepoFetchResult>> futures = new ArrayList<>();
             for (RepoSummary repo : repos) {
                 if (repo == null || repo.fork() || repo.name() == null || repo.name().isBlank()) {
                     continue;
@@ -249,46 +314,50 @@ public class GitHubService implements DisposableBean {
                 futures.add(CompletableFuture.supplyAsync(() -> commitsForRepo(repo), repoFetchPool));
             }
 
+            if (futures.isEmpty()) {
+                return new FetchResult(List.of(), true);
+            }
+
+            boolean complete = true;
             long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
             long remainingMs = Math.max(0L, activityDeadlineMs - elapsedMs);
             try {
                 CompletableFuture.allOf(futures.toArray(CompletableFuture[]::new))
                     .get(remainingMs, TimeUnit.MILLISECONDS);
             } catch (TimeoutException e) {
+                complete = false;
                 long finished = futures.stream()
                     .filter(f -> f.isDone() && !f.isCompletedExceptionally())
                     .count();
                 logger.warn("GitHub commit fetch timed out after {} ms ({}/{} repos finished)",
                     activityDeadlineMs, finished, futures.size());
             } catch (InterruptedException e) {
+                complete = false;
                 Thread.currentThread().interrupt();
                 logger.warn("Interrupted while waiting for GitHub commit fetches");
             } catch (ExecutionException e) {
+                complete = false;
                 logger.warn("GitHub commit fetch task failed: {}", e.getMessage());
             }
 
-            for (CompletableFuture<List<GitHubCommitActivity>> future : futures) {
+            for (CompletableFuture<RepoFetchResult> future : futures) {
                 if (future.isDone() && !future.isCompletedExceptionally()) {
-                    recentCommits.addAll(future.join());
+                    RepoFetchResult repoResult = future.join();
+                    recentCommits.addAll(repoResult.commits());
+                    if (!repoResult.succeeded()) {
+                        complete = false;
+                    }
                 } else {
+                    complete = false;
                     future.cancel(true);
                 }
             }
 
             recentCommits.sort(Comparator.comparing((GitHubCommitActivity a) -> parseInstant(a.date())).reversed());
-            return recentCommits.stream().limit(FEED_LIMIT).toList();
+            return new FetchResult(recentCommits.stream().limit(FEED_LIMIT).toList(), complete);
         } catch (Exception e) {
             logger.error("Failed to fetch GitHub activity: {}", e.getMessage(), e);
+            return new FetchResult(recentCommits, false);
         }
-
-        return recentCommits;
-    }
-
-    // AUTOMATIC CACHE PRE-WARMING: Runs every 10 minutes to fetch fresh commits and update cache
-    @CachePut(value = "githubActivity", unless = "#result == null or #result.isEmpty()")
-    @Scheduled(fixedRate = 600000) 
-    public List<GitHubCommitActivity> refreshGitHubCache() {
-        logger.info("Pre-warming GitHub cache with fresh commits...");
-        return fetchRecentActivity();
     }
 }
