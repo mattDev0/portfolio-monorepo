@@ -13,9 +13,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+import java.net.InetAddress;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.List;
+import java.util.Enumeration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -110,21 +110,31 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     }
 
     String resolveClientIp(HttpServletRequest request) {
-        String xff = request.getHeader("X-Forwarded-For");
-        if (xff == null || xff.isBlank()) {
-            return request.getRemoteAddr();
+        Enumeration<String> headers = request.getHeaders("X-Forwarded-For");
+        String rightmost = null;
+        if (headers != null) {
+            while (headers.hasMoreElements()) {
+                String header = headers.nextElement();
+                if (header == null || header.isBlank()) {
+                    continue;
+                }
+                for (String part : header.split(",")) {
+                    String trimmed = part.trim();
+                    if (!trimmed.isEmpty()) {
+                        rightmost = trimmed;
+                    }
+                }
+            }
         }
 
-        List<String> ips = Arrays.stream(xff.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
-
-        if (ips.size() >= 2) {
-            // On Cloud Run, the last entry is Google's front end and second-from-last is the client IP
-            return ips.get(ips.size() - 2);
-        } else if (ips.size() == 1) {
-            return ips.get(0);
+        if (rightmost != null) {
+            try {
+                // On direct Cloud Run (*.run.app), Google Front End appends the real client IP
+                // as the rightmost X-Forwarded-For entry; normalize IPv4/IPv6 literals.
+                return InetAddress.ofLiteral(rightmost).getHostAddress();
+            } catch (IllegalArgumentException ignored) {
+                // Fall back to remoteAddr rather than keying on invalid client-supplied text.
+            }
         }
 
         return request.getRemoteAddr();

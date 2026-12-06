@@ -48,25 +48,74 @@ public class RateLimitInterceptorTest {
     }
 
     @Test
-    public void testResolveClientIpMultiEntryCloudRun() {
+    public void testResolveClientIpSpoofedLeadingEntryIgnored() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("169.254.1.1");
-        // Format: client_ip, google_frontend_ip
-        request.addHeader("X-Forwarded-For", "198.51.100.42, 130.211.0.1");
+        // Direct Cloud Run (*.run.app) format: spoofed_ip, real_client_ip
+        request.addHeader("X-Forwarded-For", "1.2.3.4, 198.51.100.42");
 
         String ip = interceptor.resolveClientIp(request);
         assertEquals("198.51.100.42", ip);
     }
 
     @Test
-    public void testResolveClientIpSpoofedLeadingEntryIgnored() {
+    public void testResolveClientIpMultipleSpoofedLeadingEntriesIgnored() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("169.254.1.1");
-        // Format: spoofed_ip, real_client_ip, google_frontend_ip
-        request.addHeader("X-Forwarded-For", "1.2.3.4, 198.51.100.42, 130.211.0.1");
+        request.addHeader("X-Forwarded-For", "1.2.3.4, 5.6.7.8, 198.51.100.42");
 
         String ip = interceptor.resolveClientIp(request);
         assertEquals("198.51.100.42", ip);
+    }
+
+    @Test
+    public void testResolveClientIpMultipleHeadersUsesRightmost() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("169.254.1.1");
+        request.addHeader("X-Forwarded-For", "1.2.3.4");
+        request.addHeader("X-Forwarded-For", "198.51.100.42");
+
+        String ip = interceptor.resolveClientIp(request);
+        assertEquals("198.51.100.42", ip);
+    }
+
+    @Test
+    public void testResolveClientIpNormalizesIpv6AndIgnoresInvalidTrailingValue() {
+        MockHttpServletRequest reqShort = new MockHttpServletRequest();
+        reqShort.setRemoteAddr("169.254.1.1");
+        reqShort.addHeader("X-Forwarded-For", "1.2.3.4, 2001:db8::1");
+
+        MockHttpServletRequest reqExpanded = new MockHttpServletRequest();
+        reqExpanded.setRemoteAddr("169.254.1.1");
+        reqExpanded.addHeader("X-Forwarded-For", "2001:0db8::1");
+
+        assertEquals(interceptor.resolveClientIp(reqShort), interceptor.resolveClientIp(reqExpanded));
+
+        MockHttpServletRequest reqInvalid = new MockHttpServletRequest();
+        reqInvalid.setRemoteAddr("169.254.1.1");
+        reqInvalid.addHeader("X-Forwarded-For", "1.2.3.4, not-an-ip");
+        assertEquals("169.254.1.1", interceptor.resolveClientIp(reqInvalid));
+    }
+
+    @Test
+    public void testPreHandleCannotBypassRateLimitWithSpoofedXff() throws Exception {
+        // Rotate the client-controlled leftmost X-Forwarded-For value while keeping the
+        // GFE-appended rightmost IP constant; all 61 requests must share one bucket.
+        for (int i = 0; i < 60; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            req.setRemoteAddr("169.254.1.1");
+            req.addHeader("X-Forwarded-For", "203.0.113." + i + ", 198.51.100.42");
+            assertTrue(interceptor.preHandle(req, new MockHttpServletResponse(), new Object()),
+                    "Request " + (i + 1) + " should be allowed");
+        }
+
+        MockHttpServletRequest blockedReq = new MockHttpServletRequest();
+        blockedReq.setRemoteAddr("169.254.1.1");
+        blockedReq.addHeader("X-Forwarded-For", "203.0.113.200, 198.51.100.42");
+        MockHttpServletResponse blockedRes = new MockHttpServletResponse();
+
+        assertFalse(interceptor.preHandle(blockedReq, blockedRes, new Object()));
+        assertEquals(429, blockedRes.getStatus());
     }
 
     @Test
