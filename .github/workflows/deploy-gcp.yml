@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test-leptos:
+  frontend-leptos:
     name: Test Leptos Frontend
     runs-on: ubuntu-latest
     steps:
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up Rust Toolchain
-        uses: dtolnay/rust-toolchain@1.95.0
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Set up Rust Cache
         uses: Swatinem/rust-cache@v2
@@ -207,7 +207,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloud Run
-    needs: [test-leptos, test-java, test-rust, build]
+    needs: [frontend-leptos, test-java, test-rust, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
