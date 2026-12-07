@@ -35,8 +35,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            ./frontend-leptos
-            ./shared/portfolio-api-types
+            shared/portfolio-api-types
+            frontend-leptos
 
       - name: Install Tailwind CSS CLI
         run: |
@@ -146,17 +146,19 @@ jobs:
         id: sha
         run: echo "sha=$(git log -1 --format=%H -- ${{ matrix.paths }})" >> "$GITHUB_OUTPUT"
 
-      - name: Check Existing Image for ${{ matrix.service }}
+      - name: Check Live Cloud Run Image for ${{ matrix.service }}
         id: exists
         run: |
           if [ "${{ inputs.force_rebuild }}" = "true" ]; then
             echo "hit=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if gcloud artifacts docker images describe \
-            "us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:${{ steps.sha.outputs.sha }}" \
-            >/dev/null 2>&1; then
-            echo "Image ${{ matrix.service }}:${{ steps.sha.outputs.sha }} already exists in Artifact Registry; skipping rebuild."
+          TARGET="us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:${{ steps.sha.outputs.sha }}"
+          CURRENT=$(gcloud run services describe "${{ matrix.service }}" \
+            --region=us-central1 \
+            --format='value(spec.template.spec.containers[0].image)' 2>/dev/null || true)
+          if [ "$CURRENT" = "$TARGET" ]; then
+            echo "${{ matrix.service }} is already live on $TARGET; skipping rebuild and scan."
             echo "hit=true" >> "$GITHUB_OUTPUT"
           else
             echo "hit=false" >> "$GITHUB_OUTPUT"
