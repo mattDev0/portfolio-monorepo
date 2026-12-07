@@ -157,6 +157,17 @@
       "link": "https://github.com/mattDev0/wsl-traffic-monitor"
     },
     {
+      "title": "Crispshot",
+      "description": "Android app that keeps screenshots sharp on WhatsApp. It losslessly enlarges each new screenshot (nearest-neighbour 2–4×) so WhatsApp unlocks HD, triggered by JobScheduler with no background service, and backs up, verifies and rolls back every file it changes. Releases are built, signed and checked against a pinned certificate fingerprint by a tag-driven GitHub Actions workflow.",
+      "tech": [
+        "Kotlin",
+        "Jetpack Compose",
+        "Android",
+        "GitHub Actions"
+      ],
+      "link": "https://github.com/mattDev0/crispshot"
+    },
+    {
       "title": "StatiXOS — Pixel 3 / 3 XL",
       "description": "Official Android 13 builds I maintained for blueline and crosshatch: device trees, kernel sources, monthly AOSP security patch merges and OTA releases. ~1,600 downloads, forked by another ROM project, and covered by third-party install guides.",
       "tech": [
