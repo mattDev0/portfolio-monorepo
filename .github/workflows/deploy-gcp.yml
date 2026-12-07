@@ -153,14 +153,30 @@ jobs:
             echo "hit=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          TARGET="us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:${{ steps.sha.outputs.sha }}"
-          CURRENT=$(gcloud run services describe "${{ matrix.service }}" \
+          TODAY=$(date -u +%Y-%m-%d)
+          REPO="us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}"
+          TARGET="${REPO}:${{ steps.sha.outputs.sha }}"
+          read -r CURRENT_IMAGE REV <<< "$(gcloud run services describe "${{ matrix.service }}" \
             --region=us-central1 \
-            --format='value(spec.template.spec.containers[0].image)' 2>/dev/null || true)
-          if [ "$CURRENT" = "$TARGET" ]; then
-            echo "${{ matrix.service }} is already live on $TARGET; skipping rebuild and scan."
+            --format='value(spec.template.spec.containers[0].image,status.latestReadyRevisionName)' 2>/dev/null || true)"
+          if [ "$CURRENT_IMAGE" != "$TARGET" ] || [ -z "$REV" ]; then
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LIVE_DIGEST=$(gcloud run revisions describe "$REV" \
+            --region=us-central1 \
+            --format='value(status.imageDigest)' 2>/dev/null || true)
+          read -r AR_DIGEST AR_UPDATED <<< "$(TZ=UTC gcloud artifacts docker images list "$REPO" \
+            --include-tags \
+            --filter="tags:${{ steps.sha.outputs.sha }}" \
+            --format='value(DIGEST,UPDATE_TIME)' \
+            --limit=1 2>/dev/null || true)"
+          BUILT_DATE="${AR_UPDATED%%T*}"
+          if [ -n "$AR_DIGEST" ] && [ "$LIVE_DIGEST" = "${REPO}@${AR_DIGEST}" ] && [ "$BUILT_DATE" = "$TODAY" ]; then
+            echo "${{ matrix.service }} is already live on $TARGET (built today $BUILT_DATE UTC); skipping rebuild and scan."
             echo "hit=true" >> "$GITHUB_OUTPUT"
           else
+            echo "Rebuilding ${{ matrix.service }} (built=${BUILT_DATE:-unknown}, today=$TODAY)."
             echo "hit=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -248,13 +264,20 @@ jobs:
             local service="$1"
             local image="$2"
             if [ "${{ inputs.force_rebuild }}" != "true" ]; then
-              local current
-              current=$(gcloud run services describe "$service" \
+              local rev live_digest target_digest
+              rev=$(gcloud run services describe "$service" \
                 --region=us-central1 \
-                --format='value(spec.template.spec.containers[0].image)' 2>/dev/null || true)
-              if [ "$current" = "$image" ]; then
-                echo "$service already runs $image; skipping deploy."
-                return 0
+                --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)
+              if [ -n "$rev" ]; then
+                live_digest=$(gcloud run revisions describe "$rev" \
+                  --region=us-central1 \
+                  --format='value(status.imageDigest)' 2>/dev/null || true)
+                target_digest=$(gcloud artifacts docker images describe "$image" \
+                  --format='value(image_summary.fully_qualified_digest)' 2>/dev/null || true)
+                if [ -n "$live_digest" ] && [ "$live_digest" = "$target_digest" ]; then
+                  echo "$service already runs $target_digest; skipping deploy."
+                  return 0
+                fi
               fi
             fi
             echo "Deploying $service -> $image"
