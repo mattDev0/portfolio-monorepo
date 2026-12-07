@@ -19,13 +19,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  test:
-    name: Test Before Deploy
+  frontend-leptos:
+    name: Test Leptos Frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Set up Rust Toolchain
         uses: dtolnay/rust-toolchain@1.95.0
@@ -37,20 +35,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            ./frontend-leptos
-            ./backend-rust
-            ./shared/portfolio-api-types
+            shared/portfolio-api-types
+            frontend-leptos
 
       - name: Install Tailwind CSS CLI
         run: |
-          curl -fsSLO https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
+          curl -fsSLO --retry 3 --retry-all-errors https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64
           echo "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a  tailwindcss-linux-x64" | sha256sum -c -
           chmod +x tailwindcss-linux-x64
           sudo mv tailwindcss-linux-x64 /usr/local/bin/tailwindcss
 
       - name: Install Trunk
         run: |
-          curl -fsSLO https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSLO --retry 3 --retry-all-errors https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz
           echo "2ab8d548fd5ed9cda50906f61fd8654204e7893bd52ebbfd90533862b7d71ee1  trunk-x86_64-unknown-linux-gnu.tar.gz" | sha256sum -c -
           sudo tar -xzf trunk-x86_64-unknown-linux-gnu.tar.gz -C /usr/local/bin trunk
           rm trunk-x86_64-unknown-linux-gnu.tar.gz
@@ -71,6 +68,12 @@ jobs:
         working-directory: ./frontend-leptos
         run: trunk build --release --locked
 
+  test-java:
+    name: Test Java API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/setup-java@v6
         with:
           java-version: '25'
@@ -81,13 +84,30 @@ jobs:
         working-directory: ./backend-java
         run: ./mvnw test
 
+  test-rust:
+    name: Test Rust API
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ./backend-rust
+            ./shared/portfolio-api-types
+
       - name: Test Rust API
         working-directory: ./backend-rust
         run: cargo test
 
   build:
     name: Build and Scan ${{ matrix.service }}
-    needs: test
+    # Runs alongside the test jobs. Images are pushed only under immutable
+    # component-SHA tags, and nothing deploys until all tests and scans pass.
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -122,23 +142,61 @@ jobs:
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
 
-      - name: Configure Docker for Artifact Registry
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
       - name: Compute Component SHA
         id: sha
         run: echo "sha=$(git log -1 --format=%H -- ${{ matrix.paths }})" >> "$GITHUB_OUTPUT"
 
+      - name: Check Live Cloud Run Image for ${{ matrix.service }}
+        id: exists
+        run: |
+          if [ "${{ inputs.force_rebuild }}" = "true" ]; then
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TODAY=$(date -u +%Y-%m-%d)
+          REPO="us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}"
+          TARGET="${REPO}:${{ steps.sha.outputs.sha }}"
+          read -r CURRENT_IMAGE REV <<< "$(gcloud run services describe "${{ matrix.service }}" \
+            --region=us-central1 \
+            --format='value(spec.template.spec.containers[0].image,status.latestReadyRevisionName)' 2>/dev/null || true)"
+          if [ "$CURRENT_IMAGE" != "$TARGET" ] || [ -z "$REV" ]; then
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LIVE_DIGEST=$(gcloud run revisions describe "$REV" \
+            --region=us-central1 \
+            --format='value(status.imageDigest)' 2>/dev/null || true)
+          read -r AR_DIGEST AR_UPDATED <<< "$(TZ=UTC gcloud artifacts docker images list "$REPO" \
+            --include-tags \
+            --filter="tags:${{ steps.sha.outputs.sha }}" \
+            --format='value(DIGEST,UPDATE_TIME)' \
+            --limit=1 2>/dev/null || true)"
+          BUILT_DATE="${AR_UPDATED%%T*}"
+          if [ -n "$AR_DIGEST" ] && [ "$LIVE_DIGEST" = "${REPO}@${AR_DIGEST}" ] && [ "$BUILT_DATE" = "$TODAY" ]; then
+            echo "${{ matrix.service }} is already live on $TARGET (built today $BUILT_DATE UTC); skipping rebuild and scan."
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Rebuilding ${{ matrix.service }} (built=${BUILT_DATE:-unknown}, today=$TODAY)."
+            echo "hit=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure Docker for Artifact Registry
+        if: steps.exists.outputs.hit != 'true'
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+
+      - name: Set up Docker Buildx
+        if: steps.exists.outputs.hit != 'true'
+        uses: docker/setup-buildx-action@v4
+
       - name: Set OS Patch Date
+        if: steps.exists.outputs.hit != 'true'
         id: os-patch
         run: echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       # Each image gets its own cache scope. Without one, every build overwrites the
       # shared cache entry and only the last image built ever gets a cache hit.
       - name: Build and Push ${{ matrix.service }}
+        if: steps.exists.outputs.hit != 'true'
         uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
@@ -148,7 +206,6 @@ jobs:
           provenance: false
           tags: |
             us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:${{ steps.sha.outputs.sha }}
-            us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:latest
           build-args: |
             OS_PATCH_DATE=${{ steps.os-patch.outputs.date }}
           cache-from: type=gha,scope=${{ matrix.service }}
@@ -157,6 +214,7 @@ jobs:
       # Images are pushed before they are scanned, but nothing is deployed
       # until every scan passes: the deploy job needs every build to succeed.
       - name: Scan ${{ matrix.service }} Image with Trivy
+        if: steps.exists.outputs.hit != 'true'
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/${{ matrix.service }}:${{ steps.sha.outputs.sha }}
@@ -167,7 +225,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloud Run
-    needs: build
+    needs: [frontend-leptos, test-java, test-rust, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -197,26 +255,48 @@ jobs:
           echo "java_sha=$JAVA_SHA" >> $GITHUB_OUTPUT
           echo "rust_sha=$RUST_SHA" >> $GITHUB_OUTPUT
 
-      - name: Deploy Frontend to Cloud Run
+      - name: Deploy Changed Services to Cloud Run
         run: |
-          gcloud run deploy portfolio-frontend \
-            --image=us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/portfolio-frontend:${{ steps.shas.outputs.frontend_sha }} \
-            --region=us-central1 \
-            --platform=managed \
-            --quiet
+          set -euo pipefail
+          REGISTRY="us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio"
 
-      - name: Deploy Rust API to Cloud Run
-        run: |
-          gcloud run deploy portfolio-rust-api \
-            --image=us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/portfolio-rust-api:${{ steps.shas.outputs.rust_sha }} \
-            --region=us-central1 \
-            --platform=managed \
-            --quiet
+          deploy_if_changed() {
+            local service="$1"
+            local image="$2"
+            if [ "${{ inputs.force_rebuild }}" != "true" ]; then
+              local rev live_digest target_digest
+              rev=$(gcloud run services describe "$service" \
+                --region=us-central1 \
+                --format='value(status.latestReadyRevisionName)' 2>/dev/null || true)
+              if [ -n "$rev" ]; then
+                live_digest=$(gcloud run revisions describe "$rev" \
+                  --region=us-central1 \
+                  --format='value(status.imageDigest)' 2>/dev/null || true)
+                target_digest=$(gcloud artifacts docker images describe "$image" \
+                  --format='value(image_summary.fully_qualified_digest)' 2>/dev/null || true)
+                if [ -n "$live_digest" ] && [ "$live_digest" = "$target_digest" ]; then
+                  echo "$service already runs $target_digest; skipping deploy."
+                  return 0
+                fi
+              fi
+            fi
+            echo "Deploying $service -> $image"
+            gcloud run deploy "$service" \
+              --image="$image" \
+              --region=us-central1 \
+              --platform=managed \
+              --quiet
+          }
 
-      - name: Deploy Java API to Cloud Run
-        run: |
-          gcloud run deploy portfolio-java-api \
-            --image=us-central1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/portfolio/portfolio-java-api:${{ steps.shas.outputs.java_sha }} \
-            --region=us-central1 \
-            --platform=managed \
-            --quiet
+          deploy_if_changed portfolio-frontend "${REGISTRY}/portfolio-frontend:${{ steps.shas.outputs.frontend_sha }}" &
+          pid_fe=$!
+          deploy_if_changed portfolio-rust-api "${REGISTRY}/portfolio-rust-api:${{ steps.shas.outputs.rust_sha }}" &
+          pid_rust=$!
+          deploy_if_changed portfolio-java-api "${REGISTRY}/portfolio-java-api:${{ steps.shas.outputs.java_sha }}" &
+          pid_java=$!
+
+          status=0
+          wait "$pid_fe" || status=1
+          wait "$pid_rust" || status=1
+          wait "$pid_java" || status=1
+          exit "$status"
