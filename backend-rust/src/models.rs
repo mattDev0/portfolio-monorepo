@@ -33,6 +33,9 @@ pub struct AppState {
     pub history: Arc<RwLock<VecDeque<TelemetryPoint>>>,
     pub network_metrics: Arc<RwLock<NetworkMetrics>>,
     pub network_history: Arc<RwLock<VecDeque<NetworkHistoryPoint>>>,
+    /// When the network targets were last probed. Its lock also makes
+    /// concurrent requests share one probe round instead of each starting one.
+    pub network_probed_at: Arc<tokio::sync::Mutex<Option<std::time::Instant>>>,
     pub spotify_cache: Arc<RwLock<Option<SpotifyStatus>>>,
     pub spotify_token: Arc<RwLock<Option<CachedToken>>>,
     pub spotify_fresh: Arc<RwLock<Option<(SpotifyStatus, std::time::Instant)>>>,

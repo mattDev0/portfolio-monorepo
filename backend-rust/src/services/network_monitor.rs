@@ -1,15 +1,18 @@
+use std::future::Future;
 use std::net::SocketAddr;
 use std::time::Instant;
 
 use tokio::net::{lookup_host, TcpStream};
-use tokio::time::{sleep, timeout, Duration};
-use tokio_util::sync::CancellationToken;
+use tokio::time::{timeout, Duration};
 
 use crate::models::{AppState, NetworkHistoryPoint, NetworkMetrics, NetworkTarget};
 
-/// A probe slower than this reports its target as offline.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
-const PROBE_INTERVAL: Duration = Duration::from_secs(5);
+/// A lookup or handshake slower than this reports its target as offline.
+/// Lookup plus handshake stays under the frontend's 4.5 s request timeout.
+const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Requests within this window reuse the last probe round.
+const REFRESH_AFTER: Duration = Duration::from_secs(4);
+const MAX_HISTORY: usize = 20;
 
 /// A TCP endpoint whose handshake time stands in for round-trip latency.
 /// Cloud Run cannot send ICMP, but a TCP connect completes after one round
@@ -28,41 +31,41 @@ const AWS_US_EAST: ProbeTarget = ProbeTarget {
     port: 443,
 };
 
-pub fn start_network_monitor(state: AppState, cancel_token: CancellationToken) -> tokio::task::JoinHandle<()> {
-    let net_metrics_clone = state.network_metrics.clone();
-    let net_history_clone = state.network_history.clone();
+/// Probes the targets if the last round is older than `REFRESH_AFTER`.
+///
+/// This runs inside a request on purpose. Cloud Run throttles an instance's
+/// CPU between requests, so a background loop timing a handshake there also
+/// timed the throttling pauses, which come in 100 ms slices. During a request
+/// the instance has full CPU and the handshake time is the network's.
+pub async fn refresh_if_stale(state: &AppState) {
+    refresh_with(state, probe_all).await;
+}
 
-    tokio::spawn(async move {
-        loop {
-            let net_metrics = tokio::select! {
-                _ = cancel_token.cancelled() => break,
-                metrics = probe_all() => metrics,
-            };
-
-            {
-                let mut guard = net_metrics_clone.write().await;
-                *guard = net_metrics.clone();
-            }
-
-            {
-                let mut history_guard = net_history_clone.write().await;
-                history_guard.push_back(NetworkHistoryPoint {
-                    google_dns: net_metrics.google_dns.latency_ms,
-                    cloudflare_dns: net_metrics.cloudflare_dns.latency_ms,
-                    aws_us_east: net_metrics.aws_us_east.latency_ms,
-                });
-                if history_guard.len() > 20 {
-                    history_guard.pop_front();
-                }
-            }
-
-            tokio::select! {
-                _ = cancel_token.cancelled() => break,
-                _ = sleep(PROBE_INTERVAL) => {}
-            }
+async fn refresh_with<F, Fut>(state: &AppState, probe: F)
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = NetworkMetrics>,
+{
+    // Held across the probe, so concurrent requests wait for one round
+    // and then find it fresh instead of each probing.
+    let mut probed_at = state.network_probed_at.lock().await;
+    if probed_at.is_some_and(|at| at.elapsed() < REFRESH_AFTER) {
+        return;
+    }
+    let metrics = probe().await;
+    {
+        let mut history = state.network_history.write().await;
+        history.push_back(NetworkHistoryPoint {
+            google_dns: metrics.google_dns.latency_ms,
+            cloudflare_dns: metrics.cloudflare_dns.latency_ms,
+            aws_us_east: metrics.aws_us_east.latency_ms,
+        });
+        while history.len() > MAX_HISTORY {
+            history.pop_front();
         }
-        tracing::info!("Network monitor gracefully shutting down.");
-    })
+    }
+    *state.network_metrics.write().await = metrics;
+    *probed_at = Some(Instant::now());
 }
 
 async fn probe_all() -> NetworkMetrics {
@@ -112,7 +115,92 @@ fn to_network_target(target: &ProbeTarget, latency: Option<Duration>) -> Network
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
     use tokio::net::TcpListener;
+    use tokio::sync::{Mutex, RwLock};
+
+    fn test_state() -> AppState {
+        AppState {
+            metrics: Arc::new(RwLock::new(Default::default())),
+            history: Arc::new(RwLock::new(VecDeque::new())),
+            network_metrics: Arc::new(RwLock::new(Default::default())),
+            network_history: Arc::new(RwLock::new(VecDeque::new())),
+            network_probed_at: Arc::new(Mutex::new(None)),
+            spotify_cache: Arc::new(RwLock::new(None)),
+            spotify_token: Arc::new(RwLock::new(None)),
+            spotify_fresh: Arc::new(RwLock::new(None)),
+        }
+    }
+
+    fn fixed_metrics(ms: f32) -> NetworkMetrics {
+        let t = |name: &str| NetworkTarget {
+            target: name.to_string(),
+            name: name.to_string(),
+            latency_ms: ms,
+            status: "online".to_string(),
+        };
+        NetworkMetrics { google_dns: t("g"), cloudflare_dns: t("c"), aws_us_east: t("a") }
+    }
+
+    #[tokio::test]
+    async fn refresh_probes_once_then_reuses_the_result() {
+        let state = test_state();
+        let calls = Arc::new(AtomicUsize::new(0));
+        for _ in 0..3 {
+            let calls = calls.clone();
+            refresh_with(&state, || async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                fixed_metrics(12.5)
+            })
+            .await;
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(state.network_metrics.read().await.google_dns.latency_ms, 12.5);
+        assert_eq!(state.network_history.read().await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn concurrent_requests_share_one_probe_round() {
+        let state = test_state();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let refresh = || {
+            let calls = calls.clone();
+            let state = state.clone();
+            async move {
+                refresh_with(&state, || async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    fixed_metrics(3.0)
+                })
+                .await;
+            }
+        };
+        tokio::join!(refresh(), refresh(), refresh());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn refresh_probes_again_once_stale() {
+        let state = test_state();
+        *state.network_probed_at.lock().await =
+            Some(Instant::now() - REFRESH_AFTER - Duration::from_millis(1));
+        refresh_with(&state, || async { fixed_metrics(7.0) }).await;
+        assert_eq!(state.network_metrics.read().await.aws_us_east.latency_ms, 7.0);
+    }
+
+    #[tokio::test]
+    async fn history_keeps_the_newest_points() {
+        let state = test_state();
+        for i in 0..(MAX_HISTORY + 5) {
+            *state.network_probed_at.lock().await = None;
+            refresh_with(&state, || async move { fixed_metrics(i as f32) }).await;
+        }
+        let history = state.network_history.read().await;
+        assert_eq!(history.len(), MAX_HISTORY);
+        assert_eq!(history.back().unwrap().google_dns, (MAX_HISTORY + 4) as f32);
+    }
 
     #[tokio::test]
     async fn measures_a_listening_port() {

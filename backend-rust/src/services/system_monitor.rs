@@ -82,6 +82,7 @@ mod tests {
             history: Arc::new(RwLock::new(VecDeque::new())),
             network_metrics: Arc::new(RwLock::new(crate::models::NetworkMetrics::default())),
             network_history: Arc::new(RwLock::new(VecDeque::new())),
+            network_probed_at: Arc::new(tokio::sync::Mutex::new(None)),
             spotify_cache: Arc::new(RwLock::new(None)),
             spotify_token: Arc::new(RwLock::new(None)),
             spotify_fresh: Arc::new(RwLock::new(None)),

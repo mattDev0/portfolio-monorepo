@@ -14,7 +14,7 @@ use tower_http::cors::{Any, CorsLayer};
 
 use handlers::*;
 use models::{AppState, NetworkMetrics, SystemMetrics};
-use services::{network_monitor, system_monitor};
+use services::system_monitor;
 use tokio_util::sync::CancellationToken;
 use tower_governor::errors::GovernorError;
 use tower_governor::key_extractor::KeyExtractor;
@@ -79,17 +79,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         history: Arc::new(RwLock::new(std::collections::VecDeque::new())),
         network_metrics: Arc::new(RwLock::new(NetworkMetrics::default())),
         network_history: Arc::new(RwLock::new(std::collections::VecDeque::new())),
+        network_probed_at: Arc::new(tokio::sync::Mutex::new(None)),
         spotify_cache: Arc::new(RwLock::new(None)),
         spotify_token: Arc::new(RwLock::new(None)),
         spotify_fresh: Arc::new(RwLock::new(None)),
     };
 
-    // 2. Spawn background tasks to refresh telemetry periodically
+    // 2. Spawn the background task that samples host telemetry. Network
+    // latency is probed on demand by its handler instead (see network_monitor).
     let cancel_token = CancellationToken::new();
     let sys_handle =
         system_monitor::start_system_monitor(metrics_state.clone(), cancel_token.clone());
-    let net_handle =
-        network_monitor::start_network_monitor(metrics_state.clone(), cancel_token.clone());
 
     let (app, rate_limit_handle) = build_app(metrics_state, cancel_token.clone());
 
@@ -103,7 +103,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .with_graceful_shutdown(shutdown_signal(cancel_token.clone()))
     .await?;
 
-    let _ = tokio::join!(sys_handle, net_handle, rate_limit_handle);
+    let _ = tokio::join!(sys_handle, rate_limit_handle);
 
     Ok(())
 }
@@ -248,6 +248,7 @@ mod tests {
             history: Arc::new(RwLock::new(VecDeque::new())),
             network_metrics: Arc::new(RwLock::new(NetworkMetrics::default())),
             network_history: Arc::new(RwLock::new(VecDeque::new())),
+            network_probed_at: Arc::new(tokio::sync::Mutex::new(None)),
             spotify_cache: Arc::new(RwLock::new(None)),
             spotify_token: Arc::new(RwLock::new(None)),
             spotify_fresh: Arc::new(RwLock::new(None)),
