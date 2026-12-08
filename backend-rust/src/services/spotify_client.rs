@@ -378,6 +378,7 @@ mod tests {
             history: Arc::new(tokio::sync::RwLock::new(Default::default())),
             network_metrics: Arc::new(tokio::sync::RwLock::new(Default::default())),
             network_history: Arc::new(tokio::sync::RwLock::new(Default::default())),
+            network_probed_at: Arc::new(tokio::sync::Mutex::new(None)),
             spotify_cache: Arc::new(tokio::sync::RwLock::new(None)),
             spotify_token: Arc::new(tokio::sync::RwLock::new(None)),
             spotify_fresh: Arc::new(tokio::sync::RwLock::new(None)),
