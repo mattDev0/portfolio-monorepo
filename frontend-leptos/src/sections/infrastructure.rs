@@ -410,14 +410,14 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         <div class="absolute top-0 right-0 p-4 cursor-help group/tooltip">
                             <FeedDot health=network_health accent=DotAccent::Online />
                             <div class="absolute right-0 top-8 w-32 scale-0 group-hover/tooltip:scale-100 transition-transform duration-150 origin-top-right rounded-md bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-secondary)] p-2 text-center text-[10px] text-[var(--color-text-primary)] font-mono shadow-md z-20">
-                                "Blackbox Exporter"
+                                "TCP handshake probes"
                             </div>
                         </div>
                         <h3 class="text-base font-bold text-[var(--color-text-primary)] mb-0.5 tracking-tight font-sans">
                             "Network Telemetry"
                         </h3>
                         <p class="text-[11px] text-[var(--color-text-muted)] font-sans mb-4">
-                            "Synthetic latency probes via ICMP (Ping)"
+                            "Live round-trip latency, timed by the Rust API with TCP handshakes"
                         </p>
                         <StaleNotice health=network_health />
 
@@ -425,7 +425,7 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                             if let Some(net) = network_status.get() {
                                 let google_hist = network_history.get().into_iter().map(|h| h.google_dns).collect::<Vec<_>>();
                                 let cloudflare_hist = network_history.get().into_iter().map(|h| h.cloudflare_dns).collect::<Vec<_>>();
-                                let riot_hist = network_history.get().into_iter().map(|h| h.riot_games).collect::<Vec<_>>();
+                                let aws_hist = network_history.get().into_iter().map(|h| h.aws_us_east).collect::<Vec<_>>();
 
                                 let google_dot_class = if net.google_dns.status == "online" {
                                     "h-2 w-2 rounded-full bg-[var(--color-status-online)]"
@@ -439,7 +439,7 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                     "h-2 w-2 rounded-full bg-[var(--color-status-error)]"
                                 };
 
-                                let riot_dot_class = if net.riot_games.status == "online" {
+                                let aws_dot_class = if net.aws_us_east.status == "online" {
                                     "h-2 w-2 rounded-full bg-[var(--color-status-online)]"
                                 } else {
                                     "h-2 w-2 rounded-full bg-[var(--color-status-error)]"
@@ -477,17 +477,17 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                             </div>
                                         </div>
 
-                                        // Riot Games NA
+                                        // AWS us-east-1
                                         <div class="flex justify-between items-center">
                                             <div class="flex items-center space-x-2">
-                                                <span class=riot_dot_class></span>
-                                                <span class="text-[var(--color-text-primary)]">{net.riot_games.name}</span>
-                                                <span class="text-[10px] text-[var(--color-text-muted)]">{format!("({})", net.riot_games.target)}</span>
+                                                <span class=aws_dot_class></span>
+                                                <span class="text-[var(--color-text-primary)]">{net.aws_us_east.name}</span>
+                                                <span class="text-[10px] text-[var(--color-text-muted)]">{format!("({})", net.aws_us_east.target)}</span>
                                             </div>
                                             <div class="flex items-center space-x-3">
-                                                <Sparkline data=Signal::derive(move || riot_hist.clone()) color="var(--color-accent)" />
+                                                <Sparkline data=Signal::derive(move || aws_hist.clone()) color="var(--color-accent)" />
                                                 <span class="text-[var(--color-text-primary)] font-semibold w-14 text-right">
-                                                    {format!("{} ms", net.riot_games.latency_ms)}
+                                                    {format!("{} ms", net.aws_us_east.latency_ms)}
                                                 </span>
                                             </div>
                                         </div>

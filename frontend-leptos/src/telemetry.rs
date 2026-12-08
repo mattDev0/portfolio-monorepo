@@ -34,12 +34,12 @@ pub fn append_network_history_point(
     history: &mut Vec<NetworkHistoryPoint>,
     google: f32,
     cloudflare: f32,
-    riot: f32,
+    aws: f32,
 ) -> bool {
     if let Some(last) = history.last() {
         if (last.google_dns - google).abs() < f32::EPSILON
             && (last.cloudflare_dns - cloudflare).abs() < f32::EPSILON
-            && (last.riot_games - riot).abs() < f32::EPSILON
+            && (last.aws_us_east - aws).abs() < f32::EPSILON
         {
             return false;
         }
@@ -47,7 +47,7 @@ pub fn append_network_history_point(
     history.push(NetworkHistoryPoint {
         google_dns: google,
         cloudflare_dns: cloudflare,
-        riot_games: riot,
+        aws_us_east: aws,
     });
     if history.len() > MAX_TELEMETRY_HISTORY {
         history.remove(0);
@@ -166,10 +166,10 @@ pub fn use_telemetry(is_visible: Signal<bool>) -> TelemetrySignals {
                         Ok(data) => {
                             let google = data.google_dns.latency_ms;
                             let cloudflare = data.cloudflare_dns.latency_ms;
-                            let riot = data.riot_games.latency_ms;
+                            let aws = data.aws_us_east.latency_ms;
                             set_network_status.set(Some(data));
                             set_network_history.update(|h| {
-                                append_network_history_point(h, google, cloudflare, riot);
+                                append_network_history_point(h, google, cloudflare, aws);
                             });
                             set_network_health.update(|h| h.record_success(now_ms()));
                         }

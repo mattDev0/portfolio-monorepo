@@ -83,9 +83,9 @@ mod tests {
             status: "online".to_string(),
         };
 
-        let riot_games = NetworkTarget {
-            target: "104.160.131.1".to_string(),
-            name: "Riot Games".to_string(),
+        let aws_us_east = NetworkTarget {
+            target: "ec2.us-east-1.amazonaws.com".to_string(),
+            name: "AWS us-east-1".to_string(),
             latency_ms: 32.0,
             status: "degraded".to_string(),
         };
@@ -93,13 +93,13 @@ mod tests {
         let network_metrics = NetworkMetrics {
             google_dns: google_dns.clone(),
             cloudflare_dns: cloudflare_dns.clone(),
-            riot_games: riot_games.clone(),
+            aws_us_east: aws_us_east.clone(),
         };
 
         let network_history_point = NetworkHistoryPoint {
             google_dns: 14.5,
             cloudflare_dns: 9.75,
-            riot_games: 32.0,
+            aws_us_east: 32.0,
         };
 
         // Field names, field order and number formatting are the API contract the
@@ -122,11 +122,11 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&network_metrics).unwrap(),
-            r#"{"google_dns":{"target":"8.8.8.8","name":"Google DNS","latency_ms":14.5,"status":"online"},"cloudflare_dns":{"target":"1.1.1.1","name":"Cloudflare DNS","latency_ms":9.75,"status":"online"},"riot_games":{"target":"104.160.131.1","name":"Riot Games","latency_ms":32.0,"status":"degraded"}}"#
+            r#"{"google_dns":{"target":"8.8.8.8","name":"Google DNS","latency_ms":14.5,"status":"online"},"cloudflare_dns":{"target":"1.1.1.1","name":"Cloudflare DNS","latency_ms":9.75,"status":"online"},"aws_us_east":{"target":"ec2.us-east-1.amazonaws.com","name":"AWS us-east-1","latency_ms":32.0,"status":"degraded"}}"#
         );
         assert_eq!(
             serde_json::to_string(&network_history_point).unwrap(),
-            r#"{"google_dns":14.5,"cloudflare_dns":9.75,"riot_games":32.0}"#
+            r#"{"google_dns":14.5,"cloudflare_dns":9.75,"aws_us_east":32.0}"#
         );
     }
 }

@@ -45,7 +45,7 @@ Handles external third-party API integration.
 Provides low-level system telemetry and external connectivity metrics.
 * **Axum Nested Routing & tower-governor Rate Limiting:** Enforces client IP rate limiting on API paths (`/api/*`) at 60 req/min with `SmartIpKeyExtractor` (bypassing reverse proxy grouping), while leaving `/health` (Cloud Run) and `/healthz` (Kubernetes) completely exempt to avoid probe failures.
 * **Graceful Shutdowns:** Monitors Unix termination signals and cancels background telemetry tasks using a `CancellationToken`.
-* Real-time network telemetry (ICMP ping latency, availability) queried from Prometheus.
+* Real-time network telemetry: round-trip latency and availability to Google DNS, Cloudflare DNS and AWS us-east-1, timed with TCP handshakes (Cloud Run cannot send ICMP).
 * CPU, memory, and thread utilization metrics.
 * Live Spotify playback status with robust authentication fallback handling.
 * Near-zero overhead performance.
@@ -139,7 +139,7 @@ Production monitoring is embedded deeply into the application stack:
 * **Structured JSON Logging:** 
   * Rust utilizes `tracing` and `tracing-subscriber` for hierarchical, machine-readable JSON logs.
   * Java utilizes `Logback` with `logstash-logback-encoder` to format stdout outputs identically.
-* **Prometheus Telemetry:** `blackbox-exporter` monitors external endpoint health and network latency.
+* **Network Probes:** the Rust API times TCP handshakes to three external endpoints every 5 seconds and reports each one as online or offline on its own.
 
 ---
 
@@ -210,8 +210,8 @@ cargo run
 | GET    | `/api/github/activity`        | Java         | Returns top 4 recent code pushes               |
 | GET    | `/api/infrastructure/metrics` | Java         | Returns JVM memory allocation and thread count |
 | GET    | `/api/status`                 | Rust         | Returns host OS telemetry (OS, CPU, Memory)    |
-| GET    | `/api/status/network`         | Rust         | Returns live ICMP latency & status for pings   |
-| GET    | `/api/status/network/history` | Rust         | Returns rolling 20-point network ping history  |
+| GET    | `/api/status/network`         | Rust         | Returns live TCP handshake latency & status    |
+| GET    | `/api/status/network/history` | Rust         | Returns rolling 20-point network latency history |
 | GET    | `/api/spotify`                | Rust         | Returns current Spotify session with track URL |
 
 ---

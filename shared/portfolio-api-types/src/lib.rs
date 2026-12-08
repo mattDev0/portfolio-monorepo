@@ -45,7 +45,7 @@ pub struct NetworkTarget {
 pub struct NetworkMetrics {
     pub google_dns: NetworkTarget,
     pub cloudflare_dns: NetworkTarget,
-    pub riot_games: NetworkTarget,
+    pub aws_us_east: NetworkTarget,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -53,7 +53,7 @@ pub struct NetworkMetrics {
 pub struct NetworkHistoryPoint {
     pub google_dns: f32,
     pub cloudflare_dns: f32,
-    pub riot_games: f32,
+    pub aws_us_east: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -152,9 +152,9 @@ mod tests {
                 "latency_ms": 11.75,
                 "status": "online"
             },
-            "riot_games": {
-                "target": "104.160.131.3",
-                "name": "Riot Games NA",
+            "aws_us_east": {
+                "target": "ec2.us-east-1.amazonaws.com",
+                "name": "AWS us-east-1",
                 "latency_ms": 42.5,
                 "status": "online"
             }
@@ -169,7 +169,7 @@ mod tests {
         let sample = json!({
             "google_dns": 14.25,
             "cloudflare_dns": 11.75,
-            "riot_games": 42.5
+            "aws_us_east": 42.5
         });
         let parsed: NetworkHistoryPoint = serde_json::from_value(sample.clone()).expect("parse");
         let serialized = serde_json::to_value(&parsed).expect("serialize");
