@@ -105,13 +105,13 @@ pub fn GitHubActivity() -> impl IntoView {
                         }.into_any()
                     } else {
                         view! {
-                            <ul class="space-y-4">
+                            <ul class="space-y-3.5">
                                 {commit_items.into_iter().map(|commit| {
                                     let formatted_date = format_commit_date(&commit.date);
                                     let url = commit_url(&commit.repo, &commit.hash);
                                     let is_link = url.is_some();
                                     view! {
-                                        <li class="pb-4 border-b border-[var(--color-border-primary)] last:border-0 last:pb-0">
+                                        <li class="pb-3.5 border-b border-[var(--color-border-primary)] last:border-0 last:pb-0">
                                             <a
                                                 href=url
                                                 target=is_link.then_some("_blank")
@@ -119,24 +119,21 @@ pub fn GitHubActivity() -> impl IntoView {
                                                 title=is_link.then_some("View commit on GitHub")
                                                 class="block group/item rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
                                             >
-                                                // Repo Name & Date
-                                                <div class="flex justify-between items-center mb-1.5">
-                                                    <span class="text-[var(--color-accent)] font-semibold text-sm truncate pr-4 group-hover/item:text-[var(--color-accent-hover)] transition-colors">
+                                                <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[190px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5">
+                                                    <span class="text-[var(--color-accent)] font-semibold text-sm truncate group-hover/item:text-[var(--color-accent-hover)] transition-colors">
                                                         {commit.repo}
                                                     </span>
-                                                    <span class="text-[var(--color-text-muted)] text-xs font-mono shrink-0">
+                                                    <span class="md:order-last text-[var(--color-text-muted)] text-xs font-mono">
                                                         {formatted_date}
                                                     </span>
-                                                </div>
-
-                                                // Hash Badge & Commit Message
-                                                <div class="flex items-center space-x-2.5">
-                                                    <span class="bg-[var(--color-bg-tag)] border border-[var(--color-border-primary)] text-[var(--color-text-secondary)] font-mono text-[10px] px-2 py-0.5 rounded">
-                                                        {commit.hash}
-                                                    </span>
-                                                    <span class="text-[var(--color-text-secondary)] text-sm truncate group-hover/item:text-[var(--color-text-primary)] transition-colors">
-                                                        {commit.message}
-                                                    </span>
+                                                    <div class="col-span-2 md:col-span-1 flex items-center gap-2.5 min-w-0">
+                                                        <span class="shrink-0 bg-[var(--color-bg-tag)] text-[var(--color-text-secondary)] font-mono text-[11px] px-2 py-0.5 rounded">
+                                                            {commit.hash}
+                                                        </span>
+                                                        <span class="text-[var(--color-text-secondary)] text-sm truncate group-hover/item:text-[var(--color-text-primary)] transition-colors">
+                                                            {commit.message}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                             </a>
                                         </li>
