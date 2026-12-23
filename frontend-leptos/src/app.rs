@@ -1,7 +1,7 @@
 use leptos::prelude::*;
 use std::sync::LazyLock;
 
-use crate::config::{PortfolioConfig, get_config, get_unique_tech_tags};
+use crate::config::{PortfolioConfig, get_config, get_filter_tags};
 use crate::sections::{
     About, CaseStudyModal, Contact, Experience, Footer, Header, Infrastructure, Navigation,
     Projects, Skills,
@@ -29,7 +29,7 @@ pub fn App() -> impl IntoView {
     let (active_section, set_active_section) = signal("about");
     let (is_scrolled, set_is_scrolled) = signal(false);
 
-    let all_tech_tags = get_unique_tech_tags(&CONFIG.projects);
+    let filter_tags = get_filter_tags(&CONFIG.projects);
 
     #[cfg(target_arch = "wasm32")]
     {
@@ -174,7 +174,7 @@ pub fn App() -> impl IntoView {
                     selected_tech=selected_tech.into()
                     set_selected_tech=set_selected_tech
                     set_show_case_study=set_show_devops_case_study
-                    all_tech_tags=all_tech_tags
+                    filter_tags=filter_tags
                 />
                 <Experience config=&CONFIG />
                 <Infrastructure telemetry=telemetry spotify=spotify />

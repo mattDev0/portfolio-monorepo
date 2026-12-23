@@ -14,4 +14,4 @@ pub use section_heading::SectionHeading;
 pub use sparkline::Sparkline;
 pub use spotify_player::SpotifyPlayer;
 pub use theme_toggle::ThemeToggle;
-pub use topology_node::TopologyNode;
+pub use topology_node::{TopologyLink, TopologyNode};

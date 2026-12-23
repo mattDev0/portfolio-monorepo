@@ -96,16 +96,6 @@
   ],
   "projects": [
     {
-      "title": "Flutter & Rust Octernship",
-      "description": "Cross-platform application using a native Flutter UI with a Rust FFI backend core, demonstrating high-performance interop across mobile platforms.",
-      "tech": [
-        "Flutter",
-        "Rust",
-        "Dart"
-      ],
-      "link": "https://github.com/mattDev0/flutter_rust_octernship"
-    },
-    {
       "title": "DevOps Control Center",
       "description": "Self-hosted infrastructure dashboard with live container and deployment management, real-time telemetry and JWT-secured role-based access. Originally on a K3s cluster, migrated to Docker Compose behind Caddy after documenting the cost and operational trade-offs in an ADR.",
       "tech": [
@@ -135,28 +125,6 @@
       "incidentsLink": "https://github.com/mattDev0/k3s-gitops-lab/blob/main/docs/incidents/2026-11-05-bad-release-rollback.md"
     },
     {
-      "title": "Polyglot Microservice Portfolio",
-      "description": "Production monorepo serving this site: a Leptos (Rust/WebAssembly) frontend backed by live Rust (Axum) and Spring Boot APIs, each deployed to Google Cloud Run by GitHub Actions CI/CD with Trivy scanning.",
-      "tech": [
-        "Rust",
-        "Leptos",
-        "Spring Boot",
-        "Cloud Run"
-      ],
-      "link": "https://github.com/mattDev0/portfolio-monorepo"
-    },
-    {
-      "title": "WSL Traffic Monitor",
-      "description": "Lightweight native Windows desktop application for real-time WSL2 network traffic monitoring with a glanceable floating overlay UI, redb history persistence, and Win32 IP Helper API adapter discovery.",
-      "tech": [
-        "Rust",
-        "Win32 API",
-        "redb",
-        "Windows"
-      ],
-      "link": "https://github.com/mattDev0/wsl-traffic-monitor"
-    },
-    {
       "title": "Crispshot",
       "description": "Android app that keeps screenshots sharp on WhatsApp. It losslessly enlarges each new screenshot (nearest-neighbour 2–4×) so WhatsApp unlocks HD, triggered by JobScheduler with no background service, and backs up, verifies and rolls back every file it changes. Releases are built, signed and checked against a pinned certificate fingerprint by a tag-driven GitHub Actions workflow.",
       "tech": [
@@ -166,6 +134,17 @@
         "GitHub Actions"
       ],
       "link": "https://github.com/mattDev0/crispshot"
+    },
+    {
+      "title": "Polyglot Microservice Portfolio",
+      "description": "Production monorepo serving this site: a Leptos (Rust/WebAssembly) frontend backed by live Rust (Axum) and Spring Boot APIs, each deployed to Google Cloud Run by GitHub Actions CI/CD with Trivy scanning.",
+      "tech": [
+        "Rust",
+        "Leptos",
+        "Spring Boot",
+        "Cloud Run"
+      ],
+      "link": "https://github.com/mattDev0/portfolio-monorepo"
     },
     {
       "title": "StatiXOS — Pixel 3 / 3 XL",
@@ -179,6 +158,27 @@
       ],
       "link": "https://xdaforums.com/t/rom-crosshatch-official-13-statixos-v6-2.4586989/",
       "linkLabel": "View XDA Thread"
+    },
+    {
+      "title": "WSL Traffic Monitor",
+      "description": "Lightweight native Windows desktop application for real-time WSL2 network traffic monitoring with a glanceable floating overlay UI, redb history persistence, and Win32 IP Helper API adapter discovery.",
+      "tech": [
+        "Rust",
+        "Win32 API",
+        "redb",
+        "Windows"
+      ],
+      "link": "https://github.com/mattDev0/wsl-traffic-monitor"
+    },
+    {
+      "title": "Flutter & Rust Octernship",
+      "description": "Cross-platform application using a native Flutter UI with a Rust FFI backend core, demonstrating high-performance interop across mobile platforms.",
+      "tech": [
+        "Flutter",
+        "Rust",
+        "Dart"
+      ],
+      "link": "https://github.com/mattDev0/flutter_rust_octernship"
     }
   ]
 }
