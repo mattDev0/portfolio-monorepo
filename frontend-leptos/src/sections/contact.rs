@@ -98,7 +98,7 @@ pub fn Contact(config: &'static PortfolioConfig) -> impl IntoView {
                     </p>
                 </div>
 
-                <div class="flex flex-col gap-3 w-full lg:w-auto lg:min-w-[360px]">
+                <div class="flex flex-col gap-3 w-full lg:w-[420px] lg:shrink-0">
                     <div class="flex items-center justify-between gap-3 bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-primary)] rounded-lg px-4 py-2.5">
                         <div class="flex items-center space-x-2.5 min-w-0">
                             <Icon name="mail" class="w-4 h-4 text-[var(--color-accent)]" />
@@ -129,10 +129,10 @@ pub fn Contact(config: &'static PortfolioConfig) -> impl IntoView {
                         </button>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <a
                             href=format!("mailto:{}", email)
-                            class="inline-flex items-center justify-center space-x-1.5 px-4 py-2 bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] text-white rounded-lg text-xs font-semibold transition-colors duration-200"
+                            class="inline-flex items-center justify-center space-x-1.5 px-3 py-2 bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] text-white rounded-lg text-xs font-semibold transition-colors duration-200"
                         >
                             <Icon name="mail" class="w-3.5 h-3.5" />
                             <span>"Email Me"</span>
@@ -141,7 +141,7 @@ pub fn Contact(config: &'static PortfolioConfig) -> impl IntoView {
                             href=config.linkedin_url.as_str()
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex items-center justify-center px-4 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
+                            class="inline-flex items-center justify-center px-3 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
                         >
                             "LinkedIn"
                         </a>
@@ -149,7 +149,7 @@ pub fn Contact(config: &'static PortfolioConfig) -> impl IntoView {
                             href=config.github_url.as_str()
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex items-center justify-center px-4 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
+                            class="inline-flex items-center justify-center px-3 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
                         >
                             "GitHub"
                         </a>
@@ -157,7 +157,7 @@ pub fn Contact(config: &'static PortfolioConfig) -> impl IntoView {
                             href=config.resume_url.as_str()
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="inline-flex items-center justify-center px-4 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
+                            class="inline-flex items-center justify-center px-3 py-2 bg-[var(--color-bg-surface-elevated)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200"
                         >
                             "Resume"
                         </a>
