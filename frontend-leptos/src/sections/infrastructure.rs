@@ -1,16 +1,17 @@
 use crate::components::{
     DotAccent, FeedDot, FeedPending, GitHubActivity, Icon, SectionHeading, Sparkline,
-    SpotifyPlayer, StaleNotice, TopologyNode,
+    SpotifyPlayer, StaleNotice, TopologyLink, TopologyNode,
 };
 use crate::constants::get_topology_info;
 use crate::spotify::SpotifySignals;
 use crate::telemetry::TelemetrySignals;
 use leptos::prelude::*;
+use portfolio_api_types::NetworkTarget;
 
 #[component]
 pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> impl IntoView {
     let (hovered_node, set_hovered_node) = signal(None::<&'static str>);
-    let (selected_node, set_selected_node) = signal(None::<&'static str>);
+    let (selected_node, set_selected_node) = signal(Some("rust"));
     let active_topology_node =
         Signal::derive(move || hovered_node.get().or_else(|| selected_node.get()));
 
@@ -25,9 +26,9 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
 
     let k8s_box_class = move || {
         if active_topology_node.get() == Some("k8s") {
-            "flex-[2] w-full p-4 rounded-lg border border-dashed transition-colors duration-200 border-[var(--color-accent)] bg-[var(--color-accent-bg)] cursor-pointer"
+            "md:flex-[2.5] w-full p-4 rounded-lg border border-dashed transition-colors duration-200 border-[var(--color-accent)] bg-[var(--color-accent-bg)] cursor-pointer"
         } else {
-            "flex-[2] w-full p-4 rounded-lg border border-dashed transition-colors duration-200 border-[var(--color-border-secondary)] bg-[var(--color-bg-surface-deep)] cursor-pointer"
+            "md:flex-[2.5] w-full p-4 rounded-lg border border-dashed transition-colors duration-200 border-[var(--color-border-secondary)] bg-[var(--color-bg-surface-deep)] cursor-pointer"
         }
     };
 
@@ -50,9 +51,9 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                     </h4>
                 </div>
 
-                <div class="flex flex-col lg:flex-row gap-6 items-center lg:items-stretch">
-                    // Left/Main column: The diagram
-                    <div class="flex-grow w-full flex flex-col gap-5 justify-center">
+                <div class="flex flex-col gap-5">
+                    // The diagram
+                    <div class="w-full flex flex-col gap-5">
                         <div class="flex flex-col md:flex-row items-center md:items-stretch gap-3.5 justify-between">
                             // 1. Client Card
                             <div class="flex-1 w-full flex flex-col justify-center">
@@ -69,11 +70,9 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                             </div>
 
                             // Arrow Client -> Nginx
-                            <div class="flex items-center justify-center text-[var(--color-text-muted)] font-mono text-xs py-1 md:py-0">
-                                <span class="md:hidden"><Icon name="arrow-down" /></span>
-                                <span class="hidden md:inline text-[var(--color-text-muted)]">
-                                    "── HTTPS ──▶"
-                                </span>
+                            <div class="flex items-center justify-center">
+                                <span class="md:hidden text-xs text-[var(--color-text-muted)]"><Icon name="arrow-down" /></span>
+                                <TopologyLink label="HTTPS" class="hidden md:flex" />
                             </div>
 
                             // 2. Gateway Card (Firebase Hosting)
@@ -91,11 +90,9 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                             </div>
 
                             // Arrow Gateway -> Cloud Run
-                            <div class="flex items-center justify-center text-[var(--color-text-muted)] font-mono text-xs py-1 md:py-0">
-                                <span class="md:hidden"><Icon name="arrow-down" /></span>
-                                <span class="hidden md:inline text-[var(--color-text-muted)]">
-                                    "── Rewrite ──▶"
-                                </span>
+                            <div class="flex items-center justify-center">
+                                <span class="md:hidden text-xs text-[var(--color-text-muted)]"><Icon name="arrow-down" /></span>
+                                <TopologyLink label="Rewrite" class="hidden md:flex" />
                             </div>
 
                             // 3. Google Cloud Run (Serverless)
@@ -108,8 +105,8 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                 class=k8s_box_class
                             >
                                 <div class="flex justify-between items-center mb-3 gap-2">
-                                    <span class="text-[10px] font-medium text-[var(--color-text-muted)] uppercase tracking-widest font-mono">
-                                        "Platform: Google Cloud"
+                                    <span class="text-[11px] font-medium text-[var(--color-text-muted)] font-mono">
+                                        "Google Cloud · us-central1"
                                     </span>
                                     <button
                                         type="button"
@@ -122,13 +119,13 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                             set_selected_node.update(|cur| *cur = if *cur == Some("k8s") { None } else { Some("k8s") });
                                         }
                                         aria-pressed=move || (selected_node.get() == Some("k8s")).to_string()
-                                        class="text-[10px] font-mono text-[var(--color-text-secondary)] bg-[var(--color-bg-tag)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] px-1.5 py-0.5 rounded cursor-pointer inline-flex items-center transition-colors"
+                                        class="shrink-0 whitespace-nowrap text-[11px] font-mono text-[var(--color-text-secondary)] bg-[var(--color-bg-tag)] hover:bg-[var(--color-hover-bg-strong)] border border-[var(--color-border-primary)] hover:border-[var(--color-border-secondary)] px-1.5 py-0.5 rounded cursor-pointer inline-flex items-center transition-colors"
                                     >
-                                        <Icon name="cloud" class="w-3 h-3 mr-1" />"GCP Cloud Run"
+                                        <Icon name="cloud" class="w-3 h-3 mr-1" />"Cloud Run"
                                     </button>
                                 </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div class="grid grid-cols-1 min-[360px]:grid-cols-3 gap-2">
                                     <TopologyNode
                                         id="frontend"
                                         icon="🦀"
@@ -167,19 +164,19 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         <div class="flex flex-col md:flex-row gap-4 justify-between items-stretch">
                             // Arrow Rust -> Spotify
                             <div class="flex-1 bg-[var(--color-bg-surface-deep)] border border-[var(--color-border-primary)] rounded-lg p-3.5 flex flex-col justify-between">
-                                <div class="flex justify-between items-center text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider mb-2">
+                                <div class="flex justify-between items-center text-[11px] text-[var(--color-text-muted)] mb-2.5">
                                     <span>"Rust Gateway"</span>
                                     <span class="text-[var(--color-accent-orange)] font-mono">"Axum Outbound"</span>
                                 </div>
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-semibold text-[var(--color-text-secondary)]">"Rust API"</span>
-                                    <span class="text-[var(--color-text-muted)] font-mono text-[10px] shrink-0">"── OAuth ──▶"</span>
-                                    <div class="flex-1 max-w-[160px]">
+                                    <span class="shrink-0 text-[13px] font-semibold text-[var(--color-text-secondary)]">"Rust API"</span>
+                                    <TopologyLink label="OAuth" class="flex" />
+                                    <div class="flex-1 min-w-0 max-w-[220px]">
                                         <TopologyNode
                                             id="spotify"
                                             icon="🎵"
                                             title="Spotify API"
-                                            tech="v1 Player Web Service"
+                                            tech="Web API v1"
                                             active_node=active_topology_node
                                             selected_node=selected_node
                                             set_hovered_node=set_hovered_node
@@ -191,14 +188,14 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
 
                             // Arrow Java -> GitHub
                             <div class="flex-1 bg-[var(--color-bg-surface-deep)] border border-[var(--color-border-primary)] rounded-lg p-3.5 flex flex-col justify-between">
-                                <div class="flex justify-between items-center text-[10px] text-[var(--color-text-muted)] uppercase tracking-wider mb-2">
+                                <div class="flex justify-between items-center text-[11px] text-[var(--color-text-muted)] mb-2.5">
                                     <span>"Java Caching"</span>
                                     <span class="text-[var(--color-accent)] font-mono">"Spring Cacheable"</span>
                                 </div>
                                 <div class="flex items-center justify-between gap-2">
-                                    <span class="text-xs font-semibold text-[var(--color-text-secondary)]">"Java API"</span>
-                                    <span class="text-[var(--color-text-muted)] font-mono text-[10px] shrink-0">"── REST ──▶"</span>
-                                    <div class="flex-1 max-w-[160px]">
+                                    <span class="shrink-0 text-[13px] font-semibold text-[var(--color-text-secondary)]">"Java API"</span>
+                                    <TopologyLink label="REST" class="flex" />
+                                    <div class="flex-1 min-w-0 max-w-[220px]">
                                         <TopologyNode
                                             id="github"
                                             icon="🐙"
@@ -215,75 +212,53 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         </div>
                     </div>
 
-                    // Right/Inspector column: The Topology Inspector
-                    <div class="w-full lg:w-80 flex-shrink-0 bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-primary)] rounded-lg p-5 flex flex-col justify-between">
-                        <div>
-                            <div class="flex items-center space-x-2 border-b border-[var(--color-border-primary)] pb-2 mb-3">
+                    // Details of the hovered or selected node
+                    <div class="w-full bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-primary)] rounded-lg p-5">
+                        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--color-border-primary)] pb-2.5 mb-4">
+                            <div class="flex items-center space-x-2">
                                 <span class="inline-flex rounded-full h-2 w-2 bg-[var(--color-status-online)]"></span>
-                                <h4 class="text-xs font-semibold text-[var(--color-text-secondary)] uppercase tracking-wider">
+                                <h4 class="text-[13px] font-semibold text-[var(--color-text-secondary)]">
                                     "Topology Inspector"
                                 </h4>
                             </div>
-
-                            {move || {
-                                if let Some(node_id) = active_topology_node.get() {
-                                    if let Some(info) = get_topology_info(node_id) {
-                                        return view! {
-                                            <div class="space-y-3.5">
-                                                <div class="flex justify-between items-center gap-2">
-                                                    <span class="text-sm font-bold text-[var(--color-text-primary)]">
-                                                        {info.title}
-                                                    </span>
-                                                    <span class="bg-[var(--color-bg-tag)] border border-[var(--color-border-primary)] text-[var(--color-text-secondary)] text-[10px] px-1.5 py-0.5 rounded font-mono uppercase tracking-wider shrink-0">
-                                                        {info.badge}
-                                                    </span>
-                                                </div>
-
-                                                <div class="font-mono text-[10px] space-y-1 bg-[var(--color-bg-surface-inset)] p-2.5 rounded-md border border-[var(--color-border-primary)]">
-                                                    <div class="flex justify-between gap-2">
-                                                        <span class="text-[var(--color-text-muted)]">"ENGINE:"</span>
-                                                        <span class="text-[var(--color-text-secondary)] text-right">{info.tech}</span>
-                                                    </div>
-                                                    <div class="flex justify-between gap-2 mt-1">
-                                                        <span class="text-[var(--color-text-muted)]">"PORT/PROTO:"</span>
-                                                        <span class="text-[var(--color-accent)] font-semibold text-right">{info.protocol}</span>
-                                                    </div>
-                                                </div>
-
-                                                <p class="text-[var(--color-text-tertiary)] text-xs leading-relaxed">
-                                                    {info.description}
-                                                </p>
-                                            </div>
-                                        }.into_any();
-                                    }
-                                }
-                                view! {
-                                    <div class="text-center py-10 flex flex-col items-center justify-center space-y-2.5">
-                                        <span class="text-xl text-[var(--color-text-muted)]"><Icon name="search" /></span>
-                                        <p class="text-[var(--color-text-muted)] text-xs leading-relaxed font-mono">
-                                            "Hover or tap any node in the diagram to inspect microservice details, routes, and deployment states."
-                                        </p>
-                                    </div>
-                                }.into_any()
-                            }}
+                            <p class="text-xs text-[var(--color-text-muted)]">"Hover or tap a node to inspect it"</p>
                         </div>
 
-                        <div class="mt-6 pt-3 border-t border-[var(--color-border-primary)] text-[10px] text-[var(--color-text-muted)] font-mono flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                            <span class="whitespace-nowrap">"DEPLOYMENT: live"</span>
-                            <span>"PLATFORM: Cloud Run (us-central1)"</span>
+                        <div class="lg:min-h-[92px]">
+                            {move || {
+                                active_topology_node.get().and_then(get_topology_info).map(|info| view! {
+                                    <div class="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
+                                        <div class="space-y-2.5">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="text-[15px] font-bold text-[var(--color-text-primary)]">
+                                                    {info.title}
+                                                </span>
+                                                <span class="bg-[var(--color-bg-tag)] border border-[var(--color-border-primary)] text-[var(--color-text-secondary)] text-[11px] px-1.5 py-0.5 rounded font-mono shrink-0">
+                                                    {info.badge}
+                                                </span>
+                                            </div>
+                                            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
+                                                <dt class="text-[var(--color-text-muted)]">"Engine"</dt>
+                                                <dd class="text-[var(--color-text-secondary)]">{info.tech}</dd>
+                                                <dt class="text-[var(--color-text-muted)]">"Protocol"</dt>
+                                                <dd class="text-[var(--color-text-secondary)]">{info.protocol}</dd>
+                                            </dl>
+                                        </div>
+                                        <p class="text-[var(--color-text-tertiary)] text-[13px] leading-relaxed">
+                                            {info.description}
+                                        </p>
+                                    </div>
+                                })
+                            }}
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                // Left/Spans 2 columns: GitHub Commits
-                <div class="lg:col-span-2 flex flex-col gap-6">
-                    <GitHubActivity />
-                </div>
+            <GitHubActivity />
 
-                // Right column: Live system telemetry & Spotify
-                <div class="lg:col-span-1 flex flex-col gap-5 font-mono">
+            // Live system telemetry & Spotify
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                     // Rust Engine
                     <section class="card-surface p-5 rounded-xl relative">
                         <div class="absolute top-0 right-0 p-4 cursor-help group/tooltip">
@@ -295,7 +270,7 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         <h3 class="text-base font-bold text-[var(--color-text-primary)] mb-0.5 tracking-tight font-sans">
                             "Rust Engine"
                         </h3>
-                        <p class="text-[11px] text-[var(--color-text-muted)] font-sans mb-4">
+                        <p class="text-xs text-[var(--color-text-muted)] font-sans mb-4 pr-6">
                             "Low-level OS telemetry & Spotify API gateway"
                         </p>
                         <StaleNotice health=rust_health />
@@ -310,13 +285,13 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                 view! {
                                     <div class="font-mono text-xs space-y-3.5 mt-2">
                                         <div class="flex justify-between border-b border-[var(--color-border-primary)] pb-2">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"OS"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"OS"</span>
                                             <span class="text-[var(--color-text-primary)] font-medium">{rust.os_info}</span>
                                         </div>
 
                                         <div class="border-b border-[var(--color-border-primary)] pb-2">
                                             <div class="flex justify-between items-center mb-1.5">
-                                                <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"CPU Utilization"</span>
+                                                <span class="text-[var(--color-text-muted)] font-sans">"CPU utilization"</span>
                                                 <div class="flex items-center space-x-3">
                                                     <Sparkline data=Signal::derive(move || cpu_points.clone()) color="var(--color-accent-orange)" max=100.0 />
                                                     <span class="text-[var(--color-accent-orange)] font-semibold">
@@ -333,13 +308,13 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                         </div>
 
                                         <div class="flex justify-between border-b border-[var(--color-border-primary)] pb-2">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"Threads"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"Threads"</span>
                                             <span class="text-[var(--color-text-primary)] font-medium">
                                                 {format!("{} Logical Cores", rust.cpu_core_count)}
                                             </span>
                                         </div>
                                         <div class="flex justify-between items-center">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"Memory"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"Memory"</span>
                                             <div class="flex items-center space-x-3">
                                                 <Sparkline data=Signal::derive(move || mem_points.clone()) color="var(--color-accent-amber)" max=100.0 />
                                                 <span class="text-[var(--color-text-primary)] font-medium">
@@ -366,7 +341,7 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         <h3 class="text-base font-bold text-[var(--color-text-primary)] mb-0.5 tracking-tight font-sans">
                             "Java Infrastructure"
                         </h3>
-                        <p class="text-[11px] text-[var(--color-text-muted)] font-sans mb-4">
+                        <p class="text-xs text-[var(--color-text-muted)] font-sans mb-4 pr-6">
                             "Spring Cache engine driving GitHub API events"
                         </p>
                         <StaleNotice health=java_health />
@@ -376,23 +351,23 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                 view! {
                                     <div class="font-mono text-xs space-y-3.5 mt-2">
                                         <div class="flex justify-between border-b border-[var(--color-border-primary)] pb-2">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"Version"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"Version"</span>
                                             <span class="text-[var(--color-text-primary)] font-medium">{java.engine}</span>
                                         </div>
                                         <div class="flex justify-between border-b border-[var(--color-border-primary)] pb-2">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"Uptime"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"Uptime"</span>
                                             <span class="text-[var(--color-accent)] font-semibold">
                                                 {format!("{}h {}m", java.uptime_hours, java.uptime_minutes)}
                                             </span>
                                         </div>
                                         <div class="flex justify-between border-b border-[var(--color-border-primary)] pb-2">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"Active Threads"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"Active threads"</span>
                                             <span class="text-[var(--color-text-primary)] font-medium">
                                                 {format!("{} Threads", java.active_threads)}
                                             </span>
                                         </div>
                                         <div class="flex justify-between">
-                                            <span class="text-[var(--color-text-muted)] uppercase text-[10px]">"JVM Memory"</span>
+                                            <span class="text-[var(--color-text-muted)] font-sans">"JVM memory"</span>
                                             <span class="text-[var(--color-text-primary)] font-medium">
                                                 {format!("{} MB / {} MB", java.jvm_memory_used_mb, java.jvm_memory_total_mb)}
                                             </span>
@@ -416,7 +391,7 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         <h3 class="text-base font-bold text-[var(--color-text-primary)] mb-0.5 tracking-tight font-sans">
                             "Network Telemetry"
                         </h3>
-                        <p class="text-[11px] text-[var(--color-text-muted)] font-sans mb-4">
+                        <p class="text-xs text-[var(--color-text-muted)] font-sans mb-4 pr-6">
                             "Live round-trip latency, timed by the Rust API with TCP handshakes"
                         </p>
                         <StaleNotice health=network_health />
@@ -427,70 +402,11 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                                 let cloudflare_hist = network_history.get().into_iter().map(|h| h.cloudflare_dns).collect::<Vec<_>>();
                                 let aws_hist = network_history.get().into_iter().map(|h| h.aws_us_east).collect::<Vec<_>>();
 
-                                let google_dot_class = if net.google_dns.status == "online" {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-online)]"
-                                } else {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-error)]"
-                                };
-
-                                let cf_dot_class = if net.cloudflare_dns.status == "online" {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-online)]"
-                                } else {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-error)]"
-                                };
-
-                                let aws_dot_class = if net.aws_us_east.status == "online" {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-online)]"
-                                } else {
-                                    "h-2 w-2 rounded-full bg-[var(--color-status-error)]"
-                                };
-
                                 view! {
-                                    <div class="font-mono text-xs space-y-3.5 mt-2">
-                                        // Google DNS
-                                        <div class="flex justify-between items-center border-b border-[var(--color-border-primary)] pb-2">
-                                            <div class="flex items-center space-x-2">
-                                                <span class=google_dot_class></span>
-                                                <span class="text-[var(--color-text-primary)]">{net.google_dns.name}</span>
-                                                <span class="text-[10px] text-[var(--color-text-muted)]">{format!("({})", net.google_dns.target)}</span>
-                                            </div>
-                                            <div class="flex items-center space-x-3">
-                                                <Sparkline data=Signal::derive(move || google_hist.clone()) color="var(--color-accent)" />
-                                                <span class="text-[var(--color-text-primary)] font-semibold w-14 text-right">
-                                                    {format!("{} ms", net.google_dns.latency_ms)}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        // Cloudflare DNS
-                                        <div class="flex justify-between items-center border-b border-[var(--color-border-primary)] pb-2">
-                                            <div class="flex items-center space-x-2">
-                                                <span class=cf_dot_class></span>
-                                                <span class="text-[var(--color-text-primary)]">{net.cloudflare_dns.name}</span>
-                                                <span class="text-[10px] text-[var(--color-text-muted)]">{format!("({})", net.cloudflare_dns.target)}</span>
-                                            </div>
-                                            <div class="flex items-center space-x-3">
-                                                <Sparkline data=Signal::derive(move || cloudflare_hist.clone()) color="var(--color-accent)" />
-                                                <span class="text-[var(--color-text-primary)] font-semibold w-14 text-right">
-                                                    {format!("{} ms", net.cloudflare_dns.latency_ms)}
-                                                </span>
-                                            </div>
-                                        </div>
-
-                                        // AWS us-east-1
-                                        <div class="flex justify-between items-center">
-                                            <div class="flex items-center space-x-2">
-                                                <span class=aws_dot_class></span>
-                                                <span class="text-[var(--color-text-primary)]">{net.aws_us_east.name}</span>
-                                                <span class="text-[10px] text-[var(--color-text-muted)]">{format!("({})", net.aws_us_east.target)}</span>
-                                            </div>
-                                            <div class="flex items-center space-x-3">
-                                                <Sparkline data=Signal::derive(move || aws_hist.clone()) color="var(--color-accent)" />
-                                                <span class="text-[var(--color-text-primary)] font-semibold w-14 text-right">
-                                                    {format!("{} ms", net.aws_us_east.latency_ms)}
-                                                </span>
-                                            </div>
-                                        </div>
+                                    <div class="font-mono text-xs divide-y divide-[var(--color-border-primary)]">
+                                        <NetworkRow target=net.google_dns history=google_hist />
+                                        <NetworkRow target=net.cloudflare_dns history=cloudflare_hist />
+                                        <NetworkRow target=net.aws_us_east history=aws_hist />
                                     </div>
                                 }.into_any()
                             } else {
@@ -505,8 +421,35 @@ pub fn Infrastructure(telemetry: TelemetrySignals, spotify: SpotifySignals) -> i
                         local_progress_ms=spotify.local_progress_ms
                         spotify_health=spotify.spotify_health
                     />
-                </div>
             </div>
         </section>
+    }
+}
+
+/// One probed target: name and address, latency history, latest latency.
+#[component]
+fn NetworkRow(target: NetworkTarget, history: Vec<f32>) -> impl IntoView {
+    let dot_class = if target.status == "online" {
+        "h-2 w-2 shrink-0 rounded-full bg-[var(--color-status-online)]"
+    } else {
+        "h-2 w-2 shrink-0 rounded-full bg-[var(--color-status-error)]"
+    };
+
+    view! {
+        <div class="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <span class=dot_class></span>
+                <div class="min-w-0">
+                    <p class="text-[var(--color-text-primary)] truncate">{target.name}</p>
+                    <p class="text-[11px] text-[var(--color-text-muted)] truncate">{target.target}</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+                <Sparkline data=Signal::derive(move || history.clone()) color="var(--color-accent)" />
+                <span class="text-[var(--color-text-primary)] font-semibold w-16 text-right whitespace-nowrap">
+                    {format!("{} ms", target.latency_ms)}
+                </span>
+            </div>
+        </div>
     }
 }

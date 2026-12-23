@@ -12,9 +12,9 @@ pub fn Navigation(
 
     let nav_class = move || {
         if is_scrolled.get() {
-            "fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-200 bg-[var(--color-nav-bg-scrolled)] backdrop-blur-sm border-[var(--color-nav-border-scrolled)] py-3.5"
+            "fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-200 bg-[var(--color-nav-bg-scrolled)] backdrop-blur-sm border-[var(--color-nav-border-scrolled)] px-4 sm:px-6 lg:px-8 py-3.5"
         } else {
-            "fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-200 bg-transparent border-transparent py-5"
+            "fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-200 bg-transparent border-transparent px-4 sm:px-6 lg:px-8 py-5"
         }
     };
 
@@ -37,7 +37,7 @@ pub fn Navigation(
 
     view! {
         <nav class=nav_class style=nav_style>
-            <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+            <div class="max-w-5xl mx-auto flex items-center justify-between">
                 <a
                     href="#"
                     class="font-semibold text-base text-[var(--color-text-primary)] hover:text-[var(--color-accent)] transition-colors tracking-tight"
@@ -49,9 +49,9 @@ pub fn Navigation(
                         let is_active = move || active_section.get() == sec;
                         let link_class = move || {
                             if is_active() {
-                                "text-xs font-medium capitalize tracking-wide transition-colors duration-200 text-[var(--color-text-primary)] border-b-2 border-[var(--color-accent)] pb-0.5"
+                                "text-[13px] font-medium capitalize tracking-wide transition-colors duration-200 text-[var(--color-text-primary)] border-b-2 border-[var(--color-accent)] pt-1 pb-0.5"
                             } else {
-                                "text-xs font-medium capitalize tracking-wide transition-colors duration-200 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+                                "text-[13px] font-medium capitalize tracking-wide transition-colors duration-200 text-[var(--color-text-tertiary)] border-b-2 border-transparent pt-1 pb-0.5 hover:text-[var(--color-text-primary)]"
                             }
                         };
                         view! {
@@ -100,15 +100,15 @@ pub fn Navigation(
                     Some(view! {
                         <div
                             id="mobile-nav-menu"
-                            class="md:hidden mt-3 mx-4 rounded-xl border border-[var(--color-border-secondary)] bg-[var(--color-bg-modal)] p-2 shadow-lg flex flex-col space-y-1"
+                            class="md:hidden mt-3 rounded-xl border border-[var(--color-border-secondary)] bg-[var(--color-bg-modal)] p-2 shadow-lg flex flex-col space-y-1"
                         >
                             {sections.into_iter().map(|sec| {
                                 let is_active = move || active_section.get() == sec;
                                 let link_class = move || {
                                     if is_active() {
-                                        "px-3 py-2 rounded-lg text-xs font-semibold capitalize tracking-wide transition-colors bg-[var(--color-accent-bg)] text-[var(--color-accent)]"
+                                        "px-3 py-2.5 rounded-lg text-sm font-semibold capitalize tracking-wide transition-colors bg-[var(--color-accent-bg)] text-[var(--color-accent)]"
                                     } else {
-                                        "px-3 py-2 rounded-lg text-xs font-medium capitalize tracking-wide transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-hover-bg-strong)] hover:text-[var(--color-hover-text)]"
+                                        "px-3 py-2.5 rounded-lg text-sm font-medium capitalize tracking-wide transition-colors text-[var(--color-text-secondary)] hover:bg-[var(--color-hover-bg-strong)] hover:text-[var(--color-hover-text)]"
                                     }
                                 };
                                 view! {
