@@ -99,6 +99,14 @@ pub fn get_unique_tech_tags(projects: &[ProjectItem]) -> Vec<String> {
     tags
 }
 
+/// Tags worth filtering by: the ones that more than one project uses.
+pub fn get_filter_tags(projects: &[ProjectItem]) -> Vec<String> {
+    get_unique_tech_tags(projects)
+        .into_iter()
+        .filter(|tag| projects.iter().filter(|p| p.tech.contains(tag)).count() > 1)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +147,23 @@ mod tests {
             }
         }
         assert_eq!(tags, expected_order);
+    }
+
+    #[test]
+    fn test_filter_tags_are_shared_by_several_projects() {
+        let config = get_config();
+        let tags = get_filter_tags(&config.projects);
+
+        assert!(tags.contains(&"Rust".to_string()));
+        assert!(!tags.contains(&"Kotlin".to_string()));
+        for tag in &tags {
+            let uses = config
+                .projects
+                .iter()
+                .filter(|p| p.tech.contains(tag))
+                .count();
+            assert!(uses > 1, "{tag} is used by {uses} project");
+        }
     }
 
     #[test]

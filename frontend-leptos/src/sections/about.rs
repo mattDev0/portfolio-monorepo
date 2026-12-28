@@ -22,11 +22,11 @@ pub fn About(config: &'static PortfolioConfig) -> impl IntoView {
                             <div class="bg-[var(--color-bg-surface-elevated)] p-4 rounded-lg border border-[var(--color-border-primary)]">
                                 <div class="flex items-center space-x-2 mb-1.5">
                                     <span class="text-base text-[var(--color-accent)]"><EmojiIcon glyph=hl.icon.as_str() /></span>
-                                    <h4 class="text-xs font-semibold text-[var(--color-text-primary)] tracking-wide">
+                                    <h4 class="text-sm font-semibold text-[var(--color-text-primary)]">
                                         {hl.label.as_str()}
                                     </h4>
                                 </div>
-                                <p class="text-xs text-[var(--color-text-tertiary)] leading-relaxed">
+                                <p class="text-[13px] text-[var(--color-text-tertiary)] leading-relaxed">
                                     {hl.detail.as_str()}
                                 </p>
                             </div>

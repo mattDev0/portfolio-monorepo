@@ -1,4 +1,4 @@
-use crate::components::{EmojiIcon, SectionHeading};
+use crate::components::{EmojiIcon, Icon, SectionHeading};
 use crate::config::{PortfolioConfig, ProjectItem, project_link_label};
 use leptos::prelude::*;
 
@@ -8,7 +8,7 @@ pub fn Projects(
     selected_tech: Signal<Option<String>>,
     set_selected_tech: WriteSignal<Option<String>>,
     set_show_case_study: WriteSignal<bool>,
-    all_tech_tags: Vec<String>,
+    filter_tags: Vec<String>,
 ) -> impl IntoView {
     let devops_project = config
         .projects
@@ -24,47 +24,55 @@ pub fn Projects(
         }
     };
 
+    let known_tags = StoredValue::new(filter_tags.clone());
+
     view! {
         <section id="projects" class="reveal-in space-y-5">
             <SectionHeading eyebrow="Selected Work" title="Projects" />
 
             // Project Filter Controls
-            <div class="flex gap-2 overflow-x-auto sm:overflow-visible sm:flex-wrap pb-2 sm:pb-0 custom-scrollbar">
+            <div class="flex flex-wrap gap-2" role="group" aria-label="Filter projects by technology">
                 <button
                     type="button"
+                    aria-pressed=move || selected_tech.get().is_none().to_string()
                     on:click=move |_| set_selected_tech.set(None)
-                    class=move || {
-                        if selected_tech.get().is_none() {
-                            "shrink-0 whitespace-nowrap px-3 py-1 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-accent-solid)] border-[var(--color-accent-solid)] text-white"
-                        } else {
-                            "shrink-0 whitespace-nowrap px-3 py-1 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-bg-surface)] border-[var(--color-border-primary)] text-[var(--color-text-tertiary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
-                        }
-                    }
+                    class=move || filter_class(selected_tech.get().is_none())
                 >
                     "All"
                 </button>
-                {all_tech_tags.into_iter().map(|tag| {
-                    let tag_str = tag.clone();
+                {filter_tags.into_iter().map(|tag| {
+                    let label = tag.clone();
                     let tag_for_click = tag.clone();
-                    let tag_for_active = tag.clone();
-                    let is_active = move || selected_tech.get().as_ref() == Some(&tag_for_active);
-                    let btn_class = move || {
-                        if is_active() {
-                            "shrink-0 whitespace-nowrap px-3 py-1 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-accent-solid)] border-[var(--color-accent-solid)] text-white"
-                        } else {
-                            "shrink-0 whitespace-nowrap px-3 py-1 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-bg-surface)] border-[var(--color-border-primary)] text-[var(--color-text-tertiary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
-                        }
-                    };
+                    let is_active = move || selected_tech.get().as_ref() == Some(&tag);
+                    let is_pressed = is_active.clone();
                     view! {
                         <button
                             type="button"
+                            aria-pressed=move || is_pressed().to_string()
                             on:click=move |_| toggle_tech(&tag_for_click)
-                            class=btn_class
+                            class=move || filter_class(is_active())
                         >
-                            {tag_str}
+                            {label}
                         </button>
                     }
                 }).collect_view()}
+                // A tag picked on a card that has no button of its own above
+                {move || {
+                    selected_tech
+                        .get()
+                        .filter(|tag| !known_tags.with_value(|known| known.contains(tag)))
+                        .map(|tag| view! {
+                            <button
+                                type="button"
+                                aria-label=format!("Clear the {tag} filter")
+                                on:click=move |_| set_selected_tech.set(None)
+                                class=format!("{} inline-flex items-center gap-1.5", filter_class(true))
+                            >
+                                <span>{tag.clone()}</span>
+                                <Icon name="x" class="w-3 h-3" />
+                            </button>
+                        })
+                }}
             </div>
 
             // Featured Card + Grid Layout
@@ -80,81 +88,47 @@ pub fn Projects(
                     if matches_devops {
                         Some(view! {
                             <div class="card-surface p-6 md:p-7 rounded-xl border-[var(--color-border-secondary)]">
-                                <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                                    <div class="flex-1 space-y-3.5">
-                                        <div class="flex items-center space-x-2">
-                                            <span class="font-mono text-[11px] font-medium text-[var(--color-accent)] uppercase tracking-[0.12em]">
-                                                "Featured"
-                                            </span>
-                                            <span class="text-[var(--color-text-faint)]">"·"</span>
-                                            <span class="text-sm text-[var(--color-text-muted)]"><EmojiIcon glyph="⚙️" /></span>
-                                        </div>
+                                <div class="flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-8">
+                                    <div class="flex-1 min-w-0 space-y-3.5">
+                                        <p class="font-mono text-[11px] font-medium text-[var(--color-accent)] uppercase tracking-[0.12em]">
+                                            "Featured"
+                                        </p>
                                         <h4 class="text-xl md:text-2xl font-bold text-[var(--color-text-primary)] tracking-tight">
                                             {devops_project.title.as_str()}
                                         </h4>
                                         <p class="text-[var(--color-text-secondary)] text-sm sm:text-[15px] leading-relaxed">
                                             {devops_project.description.as_str()}
                                         </p>
-
-                                        <div class="flex flex-wrap gap-1.5 pt-1">
-                                            {devops_project.tech.iter().map(|tech| {
-                                                let tech_str = tech.as_str();
-                                                let is_tag_active = move || selected_tech.get().as_deref() == Some(tech_str);
-                                                let tag_class = move || {
-                                                    if is_tag_active() {
-                                                        "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag-active)] border-[var(--color-accent-border)] text-[var(--color-accent)]"
-                                                    } else {
-                                                        "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag)] border-[var(--color-border-primary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
-                                                    }
-                                                };
-                                                view! {
-                                                    <button
-                                                        type="button"
-                                                        aria-pressed=move || is_tag_active().to_string()
-                                                        on:click=move |_| toggle_tech(tech_str)
-                                                        class=tag_class
-                                                    >
-                                                        {tech_str}
-                                                    </button>
-                                                }
-                                            }).collect_view()}
+                                        {render_tags(devops_project, selected_tech, toggle_tech)}
+                                        <div class="flex flex-wrap gap-2 pt-1.5">
+                                            <button
+                                                type="button"
+                                                on:click=move |_| set_show_case_study.set(true)
+                                                class="w-full sm:w-auto px-3.5 py-2 bg-[var(--color-accent-solid)] border border-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] text-white rounded-lg text-[13px] font-semibold transition-colors duration-200 cursor-pointer inline-flex items-center justify-center gap-1.5"
+                                            >
+                                                <EmojiIcon glyph="⚙️" />
+                                                <span>"System Design & Demo"</span>
+                                            </button>
+                                            {render_links(devops_project, "Incident Write-ups")}
                                         </div>
                                     </div>
 
-                                    <div class="flex flex-col justify-center space-y-2.5 w-full md:w-60 flex-shrink-0">
-                                        <button
-                                            type="button"
-                                            on:click=move |_| set_show_case_study.set(true)
-                                            class="px-4 py-2.5 bg-[var(--color-accent-solid)] hover:bg-[var(--color-accent-solid-hover)] text-white rounded-lg text-xs font-semibold transition-colors duration-200 w-full cursor-pointer flex items-center justify-center space-x-1.5"
-                                        >
-                                            <EmojiIcon glyph="⚙️" />
-                                            <span>"System Design & Demo"</span>
-                                        </button>
-
-                                        <a
-                                            href=devops_project.link.as_str()
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            class="px-4 py-2.5 bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-primary)] hover:bg-[var(--color-hover-bg-strong)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200 w-full text-center flex items-center justify-center space-x-1.5"
-                                        >
-                                            <span>"View Repository"</span>
-                                            <span>"→"</span>
-                                        </a>
-
-                                        {devops_project.incidents_link.as_deref().map(|incidents| {
-                                            view! {
-                                                <a
-                                                    href=incidents
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    class="px-4 py-2.5 bg-[var(--color-bg-surface-elevated)] border border-[var(--color-border-primary)] hover:bg-[var(--color-hover-bg-strong)] hover:border-[var(--color-border-secondary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] rounded-lg text-xs font-medium transition-colors duration-200 w-full text-center flex items-center justify-center space-x-1.5"
-                                                >
-                                                    <span>"Incident Write-ups"</span>
-                                                    <span>"→"</span>
-                                                </a>
-                                            }
-                                        })}
-                                    </div>
+                                    <a
+                                        href="https://devops.mattdev0.tech"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        aria-label="Open the live DevOps Control Center dashboard"
+                                        class="block lg:w-[380px] shrink-0 rounded-lg overflow-hidden border border-[var(--color-border-secondary)] hover:border-[var(--color-border-tertiary)] transition-colors duration-200"
+                                    >
+                                        <img
+                                            src="/dcc-overview-e43bacd8.webp"
+                                            width="960"
+                                            height="467"
+                                            loading="lazy"
+                                            alt="DevOps Control Center overview: agent status, running containers, and CPU and memory charts"
+                                            class="block w-full h-auto"
+                                        />
+                                    </a>
                                 </div>
                             </div>
                         })
@@ -195,8 +169,10 @@ fn render_project_card<F>(
 where
     F: Fn(&str) + Copy + 'static,
 {
-    let emoji = if project.title.contains("Flutter") {
+    let emoji = if project.title.contains("Flutter") || project.title.contains("Crispshot") {
         "📱"
+    } else if project.title.contains("StatiXOS") {
+        "🔧"
     } else if project.title.contains("Portfolio") {
         "🌐"
     } else if project.title.contains("WSL") {
@@ -209,7 +185,6 @@ where
 
     let title = &project.title;
     let description = &project.description;
-    let link = &project.link;
 
     let is_card_matched = move || {
         selected_tech
@@ -240,53 +215,85 @@ where
                     {description.as_str()}
                 </p>
             </div>
-            <div>
-                <div class="flex flex-wrap gap-1.5 mb-5">
-                    {project.tech.iter().map(|tech| {
-                        let tech_str = tech.as_str();
-                        let is_tag_active = move || selected_tech.get().as_deref() == Some(tech_str);
-                        let tag_class = move || {
-                            if is_tag_active() {
-                                "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag-active)] border-[var(--color-accent-border)] text-[var(--color-accent)]"
-                            } else {
-                                "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag)] border-[var(--color-border-primary)] text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
-                            }
-                        };
-                        view! {
-                            <button
-                                type="button"
-                                aria-pressed=move || is_tag_active().to_string()
-                                on:click=move |_| toggle_tech(tech_str)
-                                class=tag_class
-                            >
-                                {tech_str}
-                            </button>
-                        }
-                    }).collect_view()}
+            <div class="space-y-4">
+                {render_tags(project, selected_tech, toggle_tech)}
+                <div class="flex flex-wrap gap-2">
+                    {render_links(project, "Incident Write-up")}
                 </div>
-
-                <a
-                    href=link.as_str()
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="px-4 py-2 border border-[var(--color-border-secondary)] rounded-lg text-xs font-medium text-[var(--color-text-primary)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent-border)] hover:bg-[var(--color-accent-bg)] inline-flex items-center transition-colors duration-200 w-full justify-center"
-                >
-                    {project_link_label(project)} <span class="ml-1.5">"→"</span>
-                </a>
-
-                {project.incidents_link.as_deref().map(|incidents| {
-                    view! {
-                        <a
-                            href=incidents
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="px-4 py-2 border border-[var(--color-border-primary)] rounded-lg text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] hover:bg-[var(--color-hover-bg-strong)] hover:border-[var(--color-border-secondary)] inline-flex items-center transition-colors duration-200 w-full justify-center mt-2"
-                        >
-                            "Incident Write-up" <span class="ml-1.5">"→"</span>
-                        </a>
-                    }
-                })}
             </div>
         </div>
     }
+}
+
+fn filter_class(active: bool) -> &'static str {
+    if active {
+        "shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-accent-solid)] border-[var(--color-accent-solid)] text-white"
+    } else {
+        "shrink-0 whitespace-nowrap px-3 py-1.5 rounded-md font-mono text-xs font-medium border transition-colors duration-200 cursor-pointer bg-[var(--color-bg-surface)] border-[var(--color-border-primary)] text-[var(--color-text-tertiary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
+    }
+}
+
+/// Tech tags of a project. Each one filters the list when clicked.
+fn render_tags<F>(
+    project: &'static ProjectItem,
+    selected_tech: Signal<Option<String>>,
+    toggle_tech: F,
+) -> impl IntoView
+where
+    F: Fn(&str) + Copy + 'static,
+{
+    view! {
+        <div class="flex flex-wrap gap-1.5">
+            {project.tech.iter().map(|tech| {
+                let tech_str = tech.as_str();
+                let is_active = move || selected_tech.get().as_deref() == Some(tech_str);
+                let tag_class = move || {
+                    if is_active() {
+                        "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag-active)] border-[var(--color-accent-border)] text-[var(--color-accent)]"
+                    } else {
+                        "border font-mono text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors duration-150 bg-[var(--color-bg-tag)] border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-hover-text)] hover:border-[var(--color-border-secondary)]"
+                    }
+                };
+                view! {
+                    <button
+                        type="button"
+                        aria-pressed=move || is_active().to_string()
+                        on:click=move |_| toggle_tech(tech_str)
+                        class=tag_class
+                    >
+                        {tech_str}
+                    </button>
+                }
+            }).collect_view()}
+        </div>
+    }
+}
+
+/// Repository link, plus the incident write-up link when the project has one.
+fn render_links(project: &'static ProjectItem, incidents_label: &'static str) -> impl IntoView {
+    let links = [
+        Some((project_link_label(project), project.link.as_str())),
+        project
+            .incidents_link
+            .as_deref()
+            .map(|url| (incidents_label, url)),
+    ];
+
+    links
+        .into_iter()
+        .flatten()
+        .map(|(label, url)| {
+            view! {
+                <a
+                    href=url
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="flex-1 sm:flex-none justify-center whitespace-nowrap px-3 sm:px-3.5 py-2 border border-[var(--color-border-secondary)] rounded-lg text-[13px] font-medium text-[var(--color-text-primary)] hover:text-[var(--color-accent)] hover:border-[var(--color-accent-border)] hover:bg-[var(--color-accent-bg)] inline-flex items-center gap-1.5 transition-colors duration-200"
+                >
+                    <span>{label}</span>
+                    <span aria-hidden="true">"→"</span>
+                </a>
+            }
+        })
+        .collect_view()
 }

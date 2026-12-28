@@ -18,44 +18,36 @@ pub fn TopologyNode(
         if is_active() {
             match id {
                 "rust" => {
-                    "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-orange)] bg-[var(--color-accent-orange-bg)]"
+                    "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-orange)] bg-[var(--color-accent-orange-bg)]"
                 }
                 "java" => {
-                    "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent)] bg-[var(--color-accent-bg)]"
+                    "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent)] bg-[var(--color-accent-bg)]"
                 }
                 "frontend" | "client" => {
-                    "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-gold)] bg-[var(--color-hover-bg-strong)]"
+                    "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-gold)] bg-[var(--color-hover-bg-strong)]"
                 }
                 "k8s" => {
-                    "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-cyan)] bg-[var(--color-hover-bg-strong)]"
+                    "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent-cyan)] bg-[var(--color-hover-bg-strong)]"
                 }
                 _ => {
-                    "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent)] bg-[var(--color-accent-bg)]"
+                    "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-accent)] bg-[var(--color-accent-bg)]"
                 }
             }
         } else {
-            "w-full p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-border-primary)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-secondary)]"
+            "w-full h-full p-2.5 sm:p-3 rounded-lg border flex flex-col items-center justify-center text-center transition-colors duration-150 cursor-pointer select-none border-[var(--color-border-primary)] bg-[var(--color-bg-surface)] hover:border-[var(--color-border-secondary)]"
         }
     };
 
     let title_class = move || {
         if is_active() {
             match id {
-                "rust" => {
-                    "text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-orange)]"
-                }
-                "frontend" | "client" => {
-                    "text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-gold)]"
-                }
-                "k8s" => {
-                    "text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent-cyan)]"
-                }
-                _ => {
-                    "text-[10px] font-semibold uppercase tracking-wider text-[var(--color-accent)]"
-                }
+                "rust" => "text-xs font-semibold text-[var(--color-accent-orange)]",
+                "frontend" | "client" => "text-xs font-semibold text-[var(--color-accent-gold)]",
+                "k8s" => "text-xs font-semibold text-[var(--color-accent-cyan)]",
+                _ => "text-xs font-semibold text-[var(--color-accent)]",
             }
         } else {
-            "text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-secondary)]"
+            "text-xs font-semibold text-[var(--color-text-secondary)]"
         }
     };
 
@@ -75,7 +67,29 @@ pub fn TopologyNode(
         >
             <span class="text-base md:text-lg mb-1 text-[var(--color-text-secondary)]"><EmojiIcon glyph=icon /></span>
             <span class=title_class>{title}</span>
-            <span class="text-[10px] text-[var(--color-text-muted)] font-mono mt-0.5">{tech}</span>
+            <span class="text-[11px] text-[var(--color-text-muted)] mt-0.5">{tech}</span>
         </button>
+    }
+}
+
+/// Labelled arrow between two nodes.
+#[component]
+pub fn TopologyLink(label: &'static str, class: &'static str) -> impl IntoView {
+    view! {
+        <span class=format!("{class} shrink-0 flex-col items-center gap-1 text-[var(--color-text-muted)]")>
+            <span class="text-[11px] leading-none">{label}</span>
+            <svg
+                class="w-14 h-2"
+                viewBox="0 0 56 8"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.25"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+            >
+                <path d="M1 4h53M50.5 1 54 4l-3.5 3" />
+            </svg>
+        </span>
     }
 }
