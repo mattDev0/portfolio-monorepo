@@ -53,7 +53,7 @@ pub fn SpotifyPlayer(
                 </svg>
                 "Spotify Session"
             </h3>
-            <p class="text-[11px] text-[var(--color-text-muted)] font-sans mb-4">
+            <p class="text-xs text-[var(--color-text-muted)] font-sans mb-4">
                 "Web API sync via Rust token auth"
             </p>
 
@@ -71,13 +71,13 @@ pub fn SpotifyPlayer(
                     };
 
                     let state_text_class = if is_stale {
-                        "text-[10px] mt-1 font-mono tracking-wider uppercase font-semibold text-[var(--color-status-warning)]"
+                        "text-[11px] mt-1.5 font-mono font-semibold text-[var(--color-status-warning)]"
                     } else if is_playing {
-                        "text-[10px] mt-1 font-mono tracking-wider uppercase font-semibold text-[var(--color-status-online)]"
+                        "text-[11px] mt-1.5 font-mono font-semibold text-[var(--color-status-online)]"
                     } else if is_recently_played {
-                        "text-[10px] mt-1 font-mono tracking-wider uppercase font-semibold text-[var(--color-accent-amber)]"
+                        "text-[11px] mt-1.5 font-mono font-semibold text-[var(--color-accent-amber)]"
                     } else {
-                        "text-[10px] mt-1 font-mono tracking-wider uppercase font-semibold text-[var(--color-text-muted)]"
+                        "text-[11px] mt-1.5 font-mono font-semibold text-[var(--color-text-muted)]"
                     };
 
                     let state_label = get_spotify_state_label(is_playing, is_recently_played, is_stale);
@@ -89,7 +89,7 @@ pub fn SpotifyPlayer(
                     view! {
                         <div>
                             <div class="flex items-center space-x-3.5 mt-1">
-                                <div class="w-14 h-14 bg-[var(--color-bg-tag)] rounded-md flex-shrink-0 overflow-hidden relative border border-[var(--color-border-primary)] flex items-center justify-center">
+                                <div class="w-20 h-20 bg-[var(--color-bg-tag)] rounded-md flex-shrink-0 overflow-hidden relative border border-[var(--color-border-primary)] flex items-center justify-center">
                                     {if !album_art.is_empty() {
                                         view! {
                                             <img src=album_art alt="Album Art" class=art_img_class />
@@ -166,14 +166,14 @@ pub fn SpotifyPlayer(
                         href=track_url
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="card-surface hover:border-[var(--color-border-secondary)] p-5 rounded-xl relative group flex flex-col justify-center cursor-pointer"
+                        class="card-surface hover:border-[var(--color-border-secondary)] p-5 rounded-xl relative group flex flex-col cursor-pointer"
                     >
                         {view_content()}
                     </a>
                 }.into_any()
             } else {
                 view! {
-                    <section class="card-surface p-5 rounded-xl relative flex flex-col justify-center">
+                    <section class="card-surface p-5 rounded-xl relative flex flex-col">
                         {view_content()}
                     </section>
                 }.into_any()
